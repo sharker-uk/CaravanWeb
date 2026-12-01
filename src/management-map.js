@@ -349,7 +349,7 @@ root.ManagementArt={tree,building};
                 if(ctx){
                     root.CharacterSystem.drawCharacter(ctx,avatar,16,23,2);
                     const image=document.createElementNS('http://www.w3.org/2000/svg','image');
-                    image.setAttribute('x','-16');image.setAttribute('y','-23');
+                    image.setAttribute('x','-16');image.setAttribute('y','-39');
                     image.setAttribute('width','32');image.setAttribute('height','40');
                     image.setAttribute('href',canvas.toDataURL('image/png'));
                     image.setAttribute('style','image-rendering:pixelated');

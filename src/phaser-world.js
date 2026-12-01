@@ -146,7 +146,8 @@
             create() {
                 walkerScene = this;
                 texture = this.textures.createCanvas('park-walker', 32, 40);
-                avatar = this.add.image(0, 0, texture.key).setOrigin(0.5, 23 / 40).setVisible(false);
+                // drawCharacter places the soles 16 texture pixels below its draw origin.
+                avatar = this.add.image(0, 0, texture.key).setOrigin(0.5, 39 / 40).setVisible(false);
             },
             update(time, delta) { frame(time, delta); }
         }, true);
