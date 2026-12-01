@@ -206,15 +206,22 @@ root.ManagementArt={tree,building};
                 return `<g pointer-events="none"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#b5ad7930" stroke="#6d7650" stroke-dasharray="8 5"/><text x="${x+10}" y="${y+20}" fill="#44553b" font-size="12">${esc(p.name)} · PREVIEW</text></g>`;
             }).join('');
         }
+        function treeSprite(x,y){
+            const variants=['oak','birch','pine'];
+            const index=(root.CaravanNatureAssets?.hash(x,y) ?? Math.abs(x+y))%variants.length;
+            const width=unit*3.2,height=unit*4;
+            const trunkX=(x+.5)*unit,trunkY=(y+.75)*unit;
+            return `<image data-walk-scenery href="assets/art-staging/nature/trees/${variants[index]}_overgrown.png" x="${trunkX-width/2}" y="${trunkY-height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`;
+        }
         function externalTerrainArtwork(){
             if(!game||!W.usesFarmBoundary(game))return '';
-            const T=root.CaravanExternalTerrain,A=root.ManagementArt;
+            const T=root.CaravanExternalTerrain;
             if(!T||!externalParcels)return '';
             let art='';
             for(const p of externalParcels.PARCELS){
                 for(let y=p.y;y<p.y+p.h;y++)for(let x=p.x;x<p.x+p.w;x++){
                     const t=T.getTile(game,x,y);
-                    if(t?.nature==='tree')art+=A.tree((x+.5)*unit,(y+.75)*unit,8+(x+y)%3,(x+y)%4);
+                    if(t?.nature==='tree')art+=treeSprite(x,y);
                     else if(t?.nature==='debris')art+=`<g stroke="#947f59" stroke-width="2.5" fill="none"><path d="M${x*unit+4} ${y*unit+13}l10 -6m-6 0l8 10"/></g>`;
                     if(t?.path)art+=`<rect x="${x*unit}" y="${y*unit}" width="${unit}" height="${unit}" fill="#d9d2b7"/>`;
                 }
@@ -241,7 +248,12 @@ root.ManagementArt={tree,building};
                         x=end;
                     }
                 }
-                row.forEach((t,x)=>{const assets=root.CaravanNatureAssets;if(assets){ground+=assets.groundDetails(t,x,y,unit);nature+=t.nature==='tree'?`<image data-walk-scenery href="assets/art-staging/nature/trees/${['oak','birch','pine'][assets.hash(x,y)%3]}_overgrown.png" x="${x*unit-10}" y="${y*unit-28}" width="40" height="48" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`:assets.natureGraphic(t,x,y,unit);}else if(t.nature==='tree')nature+=A.tree(x*unit+10,y*unit+12,9+(x+y)%4,(x+y)%4);});
+                row.forEach((t,x)=>{
+                    const assets=root.CaravanNatureAssets;
+                    if(assets)ground+=assets.groundDetails(t,x,y,unit);
+                    if(t.nature==='tree')nature+=treeSprite(x,y);
+                    else if(assets)nature+=assets.natureGraphic(t,x,y,unit);
+                });
             }
             if(layers.utilities){
                 for(const [i,type] of root.ParkServices.UTILITY_TYPES.entries()){
