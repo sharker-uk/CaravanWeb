@@ -64,7 +64,17 @@ root.ManagementArt={tree,building};
     function create(svg,callbacks) {
         const world=svg.querySelector('#mg-world'),labels=svg.querySelector('#mg-map-labels');
         const scene=document.createElementNS('http://www.w3.org/2000/svg','g');
-        world.append(scene);
+        const terrainBackground=scene.cloneNode(false);
+        const terrainSlot=document.createElementNS(svg.namespaceURI,'foreignObject');
+        terrainSlot.setAttribute('class','phaser-farm-ground');
+        terrainSlot.setAttribute('width',60*unit);
+        terrainSlot.setAttribute('height',40*unit);
+        terrainSlot.setAttribute('pointer-events','none');
+        terrainSlot.setAttribute('aria-hidden','true');
+        const terrainHost=document.createElement('div');
+        terrainSlot.append(terrainHost);
+        world.append(terrainBackground,terrainSlot,scene);
+        let phaserGround=null,backgroundMarkup='';
         let width=1,height=1,baseZoom=.8,game=null,places=[],selected=null,visibleIds=null,route=null,tool='select',layers={labels:true,people:true,utilities:false,grid:false},worldKey='',pointer=null,moved=false,pinchDistance=null;
         const MIN_OVERVIEW_ZOOM=.025;
         const camera={x:570,y:400,zoom:1.4,rotation:0,tilt:1},touches=new Map();
@@ -212,13 +222,23 @@ root.ManagementArt={tree,building};
             return `<g id="external-parcel-terrain" pointer-events="none">${art}</g>`;
         }
         function worldMarkup() {
-            let ground='',nature='',grid='',utilities='';
+            let ground='',water='',fallbackGround='',nature='',grid='',utilities='';
+            const firstFarmColumn=W.farm.west;
             const artDefs='<defs><pattern id="art3-grass" patternUnits="userSpaceOnUse" width="20" height="20"><image href="assets/art-staging/terrain/individual/terrain/grass_0.png" width="20" height="20"/></pattern><pattern id="art3-tarmac" patternUnits="userSpaceOnUse" width="20" height="20"><image href="assets/art-staging/terrain/individual/terrain/tarmac_0.png" width="20" height="20"/></pattern><pattern id="art3-paving" patternUnits="userSpaceOnUse" width="20" height="20"><image href="assets/art-staging/terrain/individual/terrain/paving_0.png" width="20" height="20"/></pattern><pattern id="art3-gravel" patternUnits="userSpaceOnUse" width="20" height="20"><image href="assets/art-staging/terrain/individual/terrain/gravel_0.png" width="20" height="20"/></pattern><pattern id="art3-sand" patternUnits="userSpaceOnUse" width="20" height="20"><image href="assets/art-staging/terrain/individual/terrain/sand_0.png" width="20" height="20"/></pattern></defs>';
             for(let y=0;y<game.tiles.length;y++){
                 const row=game.tiles[y];
                 for(const surface of ['sand','water','road','path']){
-                    for(let x=0;x<row.length;){const active=t=>surface==='sand'||surface==='water'?t?.terrain===surface:Boolean(t?.[surface]);if(!active(row[x])){x++;continue;}let end=x+1;while(end<row.length&&active(row[end]))end++;
-                        ground+=`<rect x="${x*unit}" y="${y*unit}" width="${(end-x)*unit}" height="${unit}" fill="${surface==='sand'?'url(#art3-sand)':surface==='water'?'url(#water)':surface==='road'?'url(#art3-tarmac)':'url(#art3-paving)'}"/>`;x=end;
+                    const active=t=>surface==='sand'||surface==='water'?t?.terrain===surface:Boolean(t?.[surface]);
+                    for(let x=0;x<row.length;){
+                        if(!active(row[x])){x++;continue;}
+                        const covered=surface!=='water'&&x>=firstFarmColumn;
+                        const limit=surface!=='water'&&x<firstFarmColumn?firstFarmColumn:row.length;
+                        let end=x+1;while(end<limit&&active(row[end]))end++;
+                        const segment=`<rect x="${x*unit}" y="${y*unit}" width="${(end-x)*unit}" height="${unit}" fill="${surface==='sand'?'url(#art3-sand)':surface==='water'?'url(#water)':surface==='road'?'url(#art3-tarmac)':'url(#art3-paving)'}"/>`;
+                        if(surface==='water')water+=segment;
+                        else if(covered)fallbackGround+=segment;
+                        else ground+=segment;
+                        x=end;
                     }
                 }
                 row.forEach((t,x)=>{const assets=root.CaravanNatureAssets;if(assets){ground+=assets.groundDetails(t,x,y,unit);nature+=t.nature==='tree'?`<image href="assets/art-staging/nature/trees/${['oak','birch','pine'][assets.hash(x,y)%3]}_overgrown.png" x="${x*unit-10}" y="${y*unit-28}" width="40" height="48" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`:assets.natureGraphic(t,x,y,unit);}else if(t.nature==='tree')nature+=A.tree(x*unit+10,y*unit+12,9+(x+y)%4,(x+y)%4);});
@@ -239,7 +259,9 @@ root.ManagementArt={tree,building};
             const buildings=places.filter(p=>p.kind!=='pitch'&&p.type!=='land_plot').sort((a,b)=>(a.y+a.h)-(b.y+b.h)).map(p=>`<g opacity="${!visibleIds||visibleIds.has(p.id)?1:.35}">${placeArt(p)}</g>`).join('');
             const jobs=game.constructions.map(j=>{const b=j.footprint;return b?`<rect x="${b.x*unit+1}" y="${b.y*unit+1}" width="${b.w*unit-2}" height="${b.h*unit-2}" fill="#d6ad5c55" stroke="#a88948" stroke-width="2" stroke-dasharray="6 4"/>`:'';}).join('');
             const people=layers.people?game.guests.flatMap(g=>(g.party?.members||[{}]).map((m,i)=>{const pos=g.position||{x:g.pitch.x+1,y:g.pitch.y+1},x=pos.x*unit+(i%3)*5,y=pos.y*unit+Math.floor(i/3)*5;return `<g><ellipse cx="${x+1}" cy="${y+8}" rx="3" ry="1.5" fill="#446a4c44"/><path d="M${x} ${y+2}v6" stroke="${/^#[0-9a-fA-F]{6}$/.test(m.appearance?.top||'')?m.appearance.top:'#7a91a0'}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="2.5" fill="#dcbb96"/></g>`;})).join(''):'';
-            return `${artDefs}${villageData&&W.usesFarmBoundary(game)?villageFringe():'<rect x="-2400" y="-2400" width="4800" height="4800" fill="url(#art3-grass)"/>'}${ground}${farmApproach()}${farmBoundary()}${externalFieldPreview()}${externalTerrainArtwork()}${W.usesFarmBoundary(game)?'':places.filter(p=>p.type==='land_plot').map(placeArt).join('')}${nature}${lots}${buildings}${utilities}${jobs}${people}<path d="${grid}" fill="none" stroke="#637b4b" stroke-width=".6" opacity=".22"/><g id="mg-build-preview"></g>`;
+            const background=`${artDefs}${villageData&&W.usesFarmBoundary(game)?villageFringe():'<rect x="-2400" y="-2400" width="4800" height="4800" fill="url(#art3-grass)"/>'}${water}`;
+            const foreground=`<g class="svg-farm-surfaces">${fallbackGround}</g>${ground}${farmApproach()}${farmBoundary()}${externalFieldPreview()}${externalTerrainArtwork()}${W.usesFarmBoundary(game)?'':places.filter(p=>p.type==='land_plot').map(placeArt).join('')}${nature}${lots}${buildings}${utilities}${jobs}${people}<path d="${grid}" fill="none" stroke="#637b4b" stroke-width=".6" opacity=".22"/><g id="mg-build-preview"></g>`;
+            return {background,foreground};
         }
         function farmApproach(){
             if(!W.usesFarmBoundary(game))return '';
@@ -341,7 +363,20 @@ root.ManagementArt={tree,building};
         function render(nextGame,nextPlaces,options={}){
             game=nextGame;places=nextPlaces;selected=options.selected;visibleIds=options.visibleIds||null;route=options.route||null;tool=options.tool||'select';layers={...layers,...options.layers};
             const key=JSON.stringify([game.tiles,places.map(p=>[p.id,p.status,p.guest?.accommodation,p.van?.modelId,p.entity.decking,p.entity.accessories]),game.constructions,game.externalTerrain,game.land?.ownedPlotIds,game.guests.map(g=>[g.position,g.party?.headcount]),[...visibleIds||[]],layers,tool]);
-            if(key!==worldKey){scene.innerHTML=worldMarkup();worldKey=key;}
+            const usePhaserGround=Boolean(callbacks.isWalking?.()&&W.usesFarmBoundary(game));
+            world.classList.toggle('phaser-farm-walking',usePhaserGround);
+            if(usePhaserGround&&!phaserGround&&!terrainHost.dataset.started&&root.CaravanPhaser?.createFarmTerrain){
+                terrainHost.dataset.started='true';
+                phaserGround=root.CaravanPhaser.createFarmTerrain(terrainHost,60*unit,40*unit,unit,
+                    ()=>world.classList.add('phaser-farm-ready'));
+            }
+            if(usePhaserGround)phaserGround?.update(game.tiles,W.farm.west);
+            if(key!==worldKey){
+                const {background,foreground}=worldMarkup();
+                if(background!==backgroundMarkup){terrainBackground.innerHTML=background;backgroundMarkup=background;}
+                scene.innerHTML=foreground;
+                worldKey=key;
+            }
             drawSurfaceMarks(callbacks.getSurfaceMarks?.()||[]);
             updatePlayer(callbacks.getWalker?.() || game.player);
             // Keep focused map controls alive when only time / condition values change.

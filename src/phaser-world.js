@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    function createEngine(host, surface, scene, transparent) {
+    function createEngine(host, surface, scene, transparent, preserveDrawingBuffer = false) {
         const Phaser = window.Phaser;
         if (!Phaser) return null;
         try {
@@ -12,6 +12,7 @@
                 height: surface.height,
                 backgroundColor: '#4a5d33',
                 transparent,
+                preserveDrawingBuffer,
                 pixelArt: true,
                 banner: false,
                 audio: { noAudio: true },
@@ -117,5 +118,74 @@
         };
     }
 
-    window.CaravanPhaser = { createTerrain, createWalker };
+    function createFarmTerrain(host, width, height, unit, onReady) {
+        const surfaces = ['grass', 'sand', 'tarmac', 'paving'];
+        let layer, engine, tiles, west, rendered = [], waitingForPaint = false;
+
+        function redraw() {
+            if (!layer || !tiles) return;
+            let dirty = false;
+            for (let y = 0; y < tiles.length; y++) {
+                const row = rendered[y] ||= [];
+                for (let x = west; x < tiles[y].length; x++) {
+                    const tile = tiles[y][x];
+                    // Water stays on the SVG shoreline layer.
+                    const index = tile.path ? 3 : tile.road ? 2 :
+                        tile.terrain === 'sand' ? 1 : tile.terrain === 'water' ? -1 : 0;
+                    if (row[x] === index) continue;
+                    row[x] = index;
+                    if (index < 0) layer.removeTileAt(x, y);
+                    else layer.putTileAt(index, x, y);
+                    dirty = true;
+                }
+            }
+            if (!dirty || waitingForPaint) return;
+            waitingForPaint = true;
+            engine.events.once(window.Phaser.Core.Events.POST_RENDER, () => {
+                waitingForPaint = false;
+                onReady();
+                engine.loop.sleep?.();
+            });
+            if (!engine.loop.running) engine.loop.wake?.();
+        }
+
+        engine = createEngine(host, { width, height }, {
+            preload() {
+                for (const surface of surfaces) {
+                    this.load.image(surface, `assets/art-staging/terrain/individual/terrain/${surface}_0.png`);
+                }
+            },
+            create() {
+                if (!surfaces.every(surface => this.textures.exists(surface))) {
+                    engine.events.once(window.Phaser.Core.Events.POST_RENDER, () => engine.loop.sleep?.());
+                    return;
+                }
+                const atlas = document.createElement('canvas');
+                atlas.width = unit * surfaces.length;
+                atlas.height = unit;
+                const pixels = atlas.getContext('2d');
+                pixels.imageSmoothingEnabled = false;
+                surfaces.forEach((surface, index) => {
+                    pixels.drawImage(this.textures.get(surface).getSourceImage(), index * unit, 0, unit, unit);
+                });
+                this.textures.addCanvas('farm-surface-atlas', atlas);
+                const map = this.make.tilemap({ width: width / unit, height: height / unit, tileWidth: unit, tileHeight: unit });
+                layer = map.createBlankLayer('farm-surfaces', map.addTilesetImage('farm-surface-atlas'), 0, 0);
+                redraw();
+                if (!waitingForPaint) {
+                    engine.events.once(window.Phaser.Core.Events.POST_RENDER, () => engine.loop.sleep?.());
+                }
+            }
+        }, true, true);
+        if (!engine) return null;
+        return {
+            update(nextTiles, firstColumn) {
+                tiles = nextTiles;
+                west = firstColumn;
+                redraw();
+            }
+        };
+    }
+
+    window.CaravanPhaser = { createTerrain, createWalker, createFarmTerrain };
 })();

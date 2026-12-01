@@ -35,3 +35,8 @@ body[data-management="true"]:not(.tablet-open) .walk-clock{
 .walk-clock-controls{display:flex;gap:4px}
 .walk-clock button{padding:4px 7px;border:1px solid #718c70;border-radius:5px;background:#fff8e8;color:inherit}
 .walk-clock button[aria-pressed="true"]{background:#294a36;color:#fff8e8}
+
+.phaser-farm-ground{visibility:hidden;pointer-events:none}
+.phaser-farm-ground canvas{display:block;background:transparent;image-rendering:pixelated}
+.phaser-farm-walking.phaser-farm-ready .phaser-farm-ground{visibility:visible}
+.phaser-farm-walking.phaser-farm-ready .svg-farm-surfaces{display:none}
