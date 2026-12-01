@@ -35,6 +35,18 @@ document.body.insertAdjacentHTML('afterbegin', `<div id="management-app">
    <filter id="tree-shadow" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="4" dy="6" stdDeviation="2" flood-color="#324e35" flood-opacity=".13"/></filter>
    <filter id="pin-shadow" x="-60%" y="-60%" width="220%" height="220%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#223c35" flood-opacity=".25"/></filter>
   </defs><g id="mg-world"></g><g id="mg-map-labels"></g></svg>
+  <div class="walk-lighting" aria-hidden="true"></div>
+  <section class="walk-clock" aria-label="Park time">
+   <strong id="walk-clock-time">Day 1 · 09:00</strong>
+   <span id="walk-clock-phase"></span>
+   <div class="walk-clock-controls">
+    <button type="button" id="walk-clock-pause">Resume</button>
+    <button type="button" data-game-speed="1" aria-label="Normal speed">1×</button>
+    <button type="button" data-game-speed="2" aria-label="Double speed">2×</button>
+    <button type="button" data-game-speed="4" aria-label="Quadruple speed">4×</button>
+   </div>
+   <button type="button" id="walk-clock-sleep" hidden>Sleep until 08:00</button>
+  </section>
   <div id="mg-priorities" class="priorities"></div>
   <div id="mg-queue" class="construction-queue"></div>
   <div class="map-caption"><span class="caption-line"></span><span>A coastal park. A slower pace.</span><small>The big picture, with the little details.</small></div>
@@ -180,6 +192,8 @@ function walkingFrame(timestamp, elapsed){
  const dt=Math.min((elapsed??(timestamp-(lastFrame||timestamp)))/1000,.05);lastFrame=timestamp;
  if(!walking||actionMenuOpen||document.querySelector('dialog[open]')||!$('#vendor-dialog').hidden)return;
  const state=api.getState();
+ if(state.sleeping)return;
+ updateSleepButton(state);
  const player=walkingPosition();
  const input={left:held.has('a')||held.has('arrowleft'),right:held.has('d')||held.has('arrowright'),up:held.has('w')||held.has('arrowup'),down:held.has('s')||held.has('arrowdown')};
  const moving=LivingParkMovement.advance(state,dt,input,GameStateApi.getTileProperties,map.canWalk,4,player);
@@ -202,7 +216,7 @@ function legacyWalkingFrame(timestamp){
 }
 try{const ids=JSON.parse(localStorage.getItem('caravanweb_management_saved_v1')||'[]');if(Array.isArray(ids))app.saved=ids.filter(id=>typeof id==='string');}catch{}
 // The classic DOM remains available to unchanged game code. Only its shop and toast are presented here.
-for(const id of ['vendor-dialog','toast'])document.body.append(document.getElementById(id));
+for(const id of ['vendor-dialog','toast','sleep-transition'])document.body.append(document.getElementById(id));
 function setText(id,text){const e=document.getElementById(id);if(e&&e.textContent!==String(text))e.textContent=text;}
 function replaceKeepingFocus(el,html){if(el.innerHTML===html)return;const focused=el.contains(document.activeElement)?document.activeElement:null,id=focused?.id,dataId=focused?.dataset.select;el.innerHTML=html;if(id)el.querySelector('#'+CSS.escape(id))?.focus({preventScroll:true});else if(dataId)el.querySelector(`[data-select="${CSS.escape(dataId)}"]`)?.focus({preventScroll:true});}
 function filtered(){return M.filterPlaces(places,{...app,category:app.view==='land'?'land':app.category});}
@@ -323,10 +337,34 @@ function renderPanel(state){
     }
     if(html!==lastPanel){replaceKeepingFocus($('#mg-panel'),html);lastPanel=html;}
 }
+function updateSleepButton(state){
+ const button=$('#walk-clock-sleep');
+ const canSleep=walking&&!state.sleeping&&window.SimulationClock.canSleep(state);
+ const house=canSleep&&state.landmarks.find(place=>place.type==='farmhouse');
+ let available=false;
+ if(house){
+  const player=walkingPosition();
+  const dx=Math.max(house.x-player.x,0,player.x-house.x-house.w);
+  const dy=Math.max(house.y-player.y,0,player.y-house.y-house.h);
+  available=Math.hypot(dx,dy)<=1.25;
+ }
+ if(button.hidden===available)button.hidden=!available;
+ return available;
+}
+function renderWalkClock(state){
+ const lighting=window.getDayNightLighting();
+ setText('walk-clock-time',$('#mg-clock').textContent);
+ const seconds=Math.round(state.dayLengthMinutes*60/(24*state.simulationSpeed));
+ setText('walk-clock-phase',lighting.phase+' · '+(state.isPaused?'Paused':seconds+'s per game hour'));
+ setText('walk-clock-pause',state.isPaused?'Resume':'Pause');
+ $('.walk-lighting').style.opacity=String(lighting.darkness*.65);
+ updateSleepButton(state);
+}
 function render(force=false){
     if(!ready)return;const state=api.getState();places=M.getPlaces(state);
     if(app.selected&&!places.some(p=>p.id===app.selected)){app.selected=null;app.route=false;}
     setText('mg-cash',money(Math.floor(state.cash)));setText('mg-clock',`Day ${state.day} · ${String(state.hour).padStart(2,'0')}:${String(Math.floor(state.minute)).padStart(2,'0')}`);setText('mg-weather',state.weather);setText('mg-occupancy',`${state.pitches.filter(p=>p.occupied).length} / ${state.pitches.length} pitches`);setText('mg-guests',`${state.guests.reduce((n,g)=>n+(g.party?.headcount||1),0)} guests`);setText('mg-rating',`${state.rating.toFixed(1)} / 5`);setText('mg-pause',state.isPaused?'Resume':'Pause');$('#mg-pause').setAttribute('aria-label',state.isPaused?'Resume time':'Pause time');
+    renderWalkClock(state);
     document.querySelectorAll('[data-game-speed]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.gameSpeed)===state.simulationSpeed)));
     document.querySelectorAll('.main-nav [data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===app.view)));
     setText('mobile-list',app.view==='build'?'☰ Tools':'☰ Places');
@@ -353,6 +391,16 @@ $('#management-app').addEventListener('click',event=>{
     const q=api.southFieldQuote();if(!q.ok){announce(q.reasons.join(' '));render(true);return;}
     if(!window.confirm('Development test: buy South Field instantly for '+money(q.price)+'?'))return;
     const result=api.purchaseSouthFieldTest();if(!result.ok)announce(result.reasons.join(' '));render(true);
+});
+$('#walk-clock-pause').addEventListener('click',()=>{if(ready){api.pause();render(true);}});
+$('#walk-clock-sleep').addEventListener('click',async ()=>{
+ if(!ready||!updateSleepButton(api.getState()))return;
+ stopSpray();
+ stopWalking();
+ $('#park-map').focus({preventScroll:true});
+ $('#walk-clock-sleep').hidden=true;
+ await window.sleepThroughNight();
+ render(true);
 });
 $('#mg-pause').addEventListener('click',()=>{api.pause();render(true);});$('#mg-save').addEventListener('click',()=>{if(api.save()){setText('save-status','Saved just now');announce('Park saved in this browser.');}});
 $('#mg-plan').addEventListener('click',()=>{const plan=map.togglePlan();$('#mg-plan').setAttribute('aria-pressed',String(plan));$('#mg-plan').textContent=plan?'◇ Landscape view':'◇ Plan view';});

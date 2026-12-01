@@ -1115,7 +1115,7 @@ class Caravan {
 
 // --- Game Logic ---
 function update(dt) {
-    if (state.sleeping || state.walkingInVillage) return;
+    if (state.sleeping || (!MANAGEMENT_MODE && state.walkingInVillage)) return;
     if (SimulationApi && typeof SimulationApi.advanceSimulationState === 'function') {
         SimulationApi.advanceSimulationState(state, dt, {
             onHourly,

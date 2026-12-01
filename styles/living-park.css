@@ -21,3 +21,17 @@ body[data-management="true"]:not(.tablet-open) #park-map{cursor:crosshair}
 #mg-walk-mode{min-width:112px}
 body[data-management="true"]:not(.tablet-open) #mg-walk-mode{bottom:20px!important;right:20px!important}
 @media(max-width:700px){#mg-walk-mode{bottom:105px!important;right:12px!important;min-height:44px}}
+
+.walk-clock,.walk-lighting{display:none}
+body[data-management="true"]:not(.tablet-open) .walk-lighting{
+ display:block;position:absolute;inset:0;z-index:1;pointer-events:none;background:#08102b;
+ transition:opacity .35s linear
+}
+body[data-management="true"]:not(.tablet-open) .walk-clock{
+ display:grid;gap:5px;position:absolute;top:12px;left:12px;z-index:5;
+ padding:9px 11px;border:1px solid #718c70;border-radius:10px;background:#fff8e8;color:#294a36
+}
+.walk-clock span{font-size:.8rem}
+.walk-clock-controls{display:flex;gap:4px}
+.walk-clock button{padding:4px 7px;border:1px solid #718c70;border-radius:5px;background:#fff8e8;color:inherit}
+.walk-clock button[aria-pressed="true"]{background:#294a36;color:#fff8e8}
