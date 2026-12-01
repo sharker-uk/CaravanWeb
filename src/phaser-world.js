@@ -84,9 +84,67 @@
         host.setAttribute('aria-hidden', 'true');
         host.style.cssText = 'position:absolute;inset:0;pointer-events:none';
         svg.after(host);
-        let avatar, texture, avatarKey;
+        let avatar, texture, avatarKey, walkerScene;
+        const images = new Map();
+        const scenery = new Map();
+
+        function setScenery(nodes) {
+            const current = new Set();
+            for (const node of nodes) {
+                const url = node.getAttribute('href');
+                const x = Number(node.getAttribute('x'));
+                const y = Number(node.getAttribute('y'));
+                const width = Number(node.getAttribute('width'));
+                const height = Number(node.getAttribute('height'));
+                const alpha = Number(node.parentElement.getAttribute('opacity') ?? 1);
+                const key = JSON.stringify([url, x, y, width, height, alpha]);
+                current.add(key);
+                const existing = scenery.get(key);
+                if (existing) {
+                    existing.node = node;
+                    continue;
+                }
+                if (!images.has(url)) {
+                    const image = new Image();
+                    image.src = url;
+                    images.set(url, image);
+                }
+                scenery.set(key, { node, url, x, y, width, height, alpha });
+            }
+            for (const [key, entry] of scenery) {
+                if (current.has(key)) continue;
+                entry.sprite?.destroy();
+                scenery.delete(key);
+            }
+        }
+
+        function drawScenery(view, width, height, project) {
+            for (const entry of scenery.values()) {
+                const { node } = entry;
+                const [x, y] = project(entry.x + entry.width / 2, entry.y + entry.height, view, width, height);
+                const margin = Math.hypot(entry.width, entry.height) * view.zoom;
+                if (x < -margin || x > width + margin || y < -margin || y > height + margin) {
+                    entry.sprite?.setVisible(false);
+                    continue;
+                }
+                if (!entry.sprite) {
+                    const image = images.get(entry.url);
+                    if (!image.complete || !image.naturalWidth) continue;
+                    if (!walkerScene.textures.exists(entry.url)) walkerScene.textures.addImage(entry.url, image);
+                    const ratio = Math.min(entry.width / image.naturalWidth, entry.height / image.naturalHeight);
+                    entry.drawWidth = image.naturalWidth * ratio;
+                    entry.drawHeight = image.naturalHeight * ratio;
+                    entry.sprite = walkerScene.add.image(0, 0, entry.url).setOrigin(0.5, 1).setAlpha(entry.alpha);
+                }
+                entry.sprite.setPosition(x, y).setDepth(y).setAngle(view.rotation)
+                    .setDisplaySize(entry.drawWidth * view.zoom, entry.drawHeight * view.zoom * view.tilt)
+                    .setVisible(true);
+                if (!node.hasAttribute('visibility')) node.setAttribute('visibility', 'hidden');
+            }
+        }
         const engine = createEngine(host, { width: 1, height: 1 }, {
             create() {
+                walkerScene = this;
                 texture = this.textures.createCanvas('park-walker', 32, 40);
                 avatar = this.add.image(0, 0, texture.key).setOrigin(0.5, 23 / 40).setVisible(false);
             },
@@ -97,7 +155,8 @@
             return null;
         }
         return {
-            draw(player, appearance, view, width, height, project) {
+            setScenery,
+            draw(player, appearance, view, width, height, project, unit) {
                 if (!avatar) return false;
                 const w = Math.max(1, Math.round(width));
                 const h = Math.max(1, Math.round(height));
@@ -109,12 +168,19 @@
                     texture.refresh();
                     avatarKey = key;
                 }
-                const [x, y] = project(player.x, player.y, view, width, height);
-                avatar.setPosition(x, y).setScale(view.zoom, view.zoom * view.tilt)
+                drawScenery(view, width, height, project);
+                const [x, y] = project(player.x * unit, player.y * unit, view, width, height);
+                avatar.setPosition(x, y).setDepth(y).setScale(view.zoom, view.zoom * view.tilt)
                     .setAngle(view.rotation).setVisible(true);
                 return true;
             },
-            hide() { avatar?.setVisible(false); }
+            hide() {
+                avatar?.setVisible(false);
+                for (const entry of scenery.values()) {
+                    entry.sprite?.setVisible(false);
+                    entry.node.removeAttribute('visibility');
+                }
+            }
         };
     }
 

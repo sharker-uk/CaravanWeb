@@ -58,7 +58,7 @@ root.ManagementArt={tree,building};
         }
         if(p.type==='selling_stall'){const x=p.x*unit,y=p.y*unit;return `<g pointer-events="none"><rect x="${x+2}" y="${y+7}" width="16" height="11" rx="1" fill="#996a3d" stroke="#60432b"/><path d="M${x+1} ${y+7}l3 -5h12l3 5z" fill="#d5b47a" stroke="#60432b"/><path d="M${x+5} ${y+10}h10" stroke="#e5cba1" stroke-width="2"/></g>`;}
         const facility={farmhouse:'office',reception:'reception',washrooms:'toilets',toilets:'toilets',showers:'showers',laundry:'laundry',shop:'shop',pub:'clubhouse',restaurant:'restaurant',arcade:'arcade',entertainment_space:'clubhouse',pool:'pool_building',activity_centre:'gym',entertainment_hub:'clubhouse',maintenance:'maintenance',barn:'storage_barn',rusty:'workshop'}[p.type];
-        if(facility)return `<image href="assets/art-staging/accommodation/sprites/${facility}_standard.png" x="${p.x*unit}" y="${p.y*unit}" width="${p.w*unit}" height="${p.h*unit}" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`;
+        if(facility)return `<image data-walk-scenery href="assets/art-staging/accommodation/sprites/${facility}_standard.png" x="${p.x*unit}" y="${p.y*unit}" width="${p.w*unit}" height="${p.h*unit}" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`;
         return A.building(obj);
     }
     function create(svg,callbacks) {
@@ -241,7 +241,7 @@ root.ManagementArt={tree,building};
                         x=end;
                     }
                 }
-                row.forEach((t,x)=>{const assets=root.CaravanNatureAssets;if(assets){ground+=assets.groundDetails(t,x,y,unit);nature+=t.nature==='tree'?`<image href="assets/art-staging/nature/trees/${['oak','birch','pine'][assets.hash(x,y)%3]}_overgrown.png" x="${x*unit-10}" y="${y*unit-28}" width="40" height="48" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`:assets.natureGraphic(t,x,y,unit);}else if(t.nature==='tree')nature+=A.tree(x*unit+10,y*unit+12,9+(x+y)%4,(x+y)%4);});
+                row.forEach((t,x)=>{const assets=root.CaravanNatureAssets;if(assets){ground+=assets.groundDetails(t,x,y,unit);nature+=t.nature==='tree'?`<image data-walk-scenery href="assets/art-staging/nature/trees/${['oak','birch','pine'][assets.hash(x,y)%3]}_overgrown.png" x="${x*unit-10}" y="${y*unit-28}" width="40" height="48" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`:assets.natureGraphic(t,x,y,unit);}else if(t.nature==='tree')nature+=A.tree(x*unit+10,y*unit+12,9+(x+y)%4,(x+y)%4);});
             }
             if(layers.utilities){
                 for(const [i,type] of root.ParkServices.UTILITY_TYPES.entries()){
@@ -331,7 +331,7 @@ root.ManagementArt={tree,building};
             if(!p)return;
             const avatar=root.CharacterSystem.normalizeAvatar(game.playerAvatar);
             if(callbacks.isWalking?.()&&phaserWalker?.draw(p,avatar,camera,width,height,
-                (x,y,view,w,h)=>M.project(x*unit,y*unit,view,w,h))){
+                M.project,unit)){
                 world.querySelector('#living-park-player')?.remove();
                 lastPlayerPosition={x:p.x,y:p.y};
                 return;
@@ -375,6 +375,7 @@ root.ManagementArt={tree,building};
                 const {background,foreground}=worldMarkup();
                 if(background!==backgroundMarkup){terrainBackground.innerHTML=background;backgroundMarkup=background;}
                 scene.innerHTML=foreground;
+                phaserWalker?.setScenery(scene.querySelectorAll('[data-walk-scenery]'));
                 worldKey=key;
             }
             drawSurfaceMarks(callbacks.getSurfaceMarks?.()||[]);
