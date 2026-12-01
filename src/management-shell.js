@@ -175,10 +175,9 @@ function walkTo(target,approach=false){
  if(!path.length)render(true);
  return true;
 }
-function walkingFrame(timestamp){
- requestAnimationFrame(walkingFrame);
+function walkingFrame(timestamp, elapsed){
  if(!ready){lastFrame=timestamp;return;}
- const dt=Math.min((timestamp-(lastFrame||timestamp))/1000,.05);lastFrame=timestamp;
+ const dt=Math.min((elapsed??(timestamp-(lastFrame||timestamp)))/1000,.05);lastFrame=timestamp;
  if(!walking||actionMenuOpen||document.querySelector('dialog[open]')||!$('#vendor-dialog').hidden)return;
  const state=api.getState();
  const player=walkingPosition();
@@ -197,7 +196,10 @@ function walkingFrame(timestamp){
  }
  if(held.size>0)map.followPlayer(player,dt);
 }
-requestAnimationFrame(walkingFrame);
+function legacyWalkingFrame(timestamp){
+ walkingFrame(timestamp);
+ requestAnimationFrame(legacyWalkingFrame);
+}
 try{const ids=JSON.parse(localStorage.getItem('caravanweb_management_saved_v1')||'[]');if(Array.isArray(ids))app.saved=ids.filter(id=>typeof id==='string');}catch{}
 // The classic DOM remains available to unchanged game code. Only its shop and toast are presented here.
 for(const id of ['vendor-dialog','toast'])document.body.append(document.getElementById(id));
@@ -434,12 +436,13 @@ window.addEventListener('caravan:ready',()=>{
       api.getState().playerPath=[];
       api.save();
     }
-    map=ManagementMap.create($('#park-map'),{facilityDefinitions:api.facilityDefinitions,isWalking:()=>walking,getWalker:walkingPosition,getSurfaceMarks:()=>getSurfaceMarks(),onGround:target=>{
+    map=ManagementMap.create($('#park-map'),{facilityDefinitions:api.facilityDefinitions,isWalking:()=>walking,onWalkFrame:walkingFrame,getWalker:walkingPosition,getSurfaceMarks:()=>getSurfaceMarks(),onGround:target=>{
         const st=api.getState();
         const nature=(window.CaravanLandParcels.inParcel(target.x,target.y)?window.CaravanExternalTerrain.getTile(st,target.x,target.y):st.tiles[target.y]?.[target.x])?.nature;
         interaction=['tree','debris'].includes(nature)?target:null;
         if(walkTo(target,Boolean(interaction))&&interaction)announce('Approach the '+nature+', then press R with Clear Trees/Bushes selected.');
     },onSelect:id=>{if(!walking)select(id);},onBuild:(tool,start,end)=>{if(walking)return;api.build(tool,start,end);$('#mg-build-hint').dataset.preview='';map.invalidate();render(true);},onPreview:p=>{$('#mg-build-hint').dataset.preview='true';$('#mg-build-hint').innerHTML=`<strong>${esc(p.label)}${p.cost===null?'':' · '+money(p.cost)}</strong><span>Release to build · Subject to game placement checks</span><button id="mg-cancel-tool">Cancel</button>`;}});
+    if(!map.usesPhaserClock)requestAnimationFrame(legacyWalkingFrame);
     places=M.getPlaces(api.getState());const id=new URLSearchParams(location.hash.slice(1)).get('place');if(places.some(p=>p.id===id))app.selected=id;
     render(true);
     const walkButton=document.createElement('button');walkButton.id='mg-walk-mode';walkButton.type='button';walkButton.textContent='📱 Tablet';walkButton.setAttribute('aria-pressed','false');walkButton.setAttribute('aria-label','Open management tablet');walkButton.style.cssText='position:absolute;bottom:52px;right:18px;z-index:5;padding:10px 14px;border-radius:12px;background:#fff8e8;color:#294a36;border:2px solid #718c70;cursor:pointer;font-weight:700;box-shadow:0 3px 12px #223c3522';

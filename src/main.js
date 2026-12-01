@@ -1759,16 +1759,16 @@ function connectedSurfaceMask(x, y, surface) {
 }
 
 function resizeCanvas() {
-    const topBar = document.getElementById('top-bar');
-    const availableHeight = Math.max(160, window.innerHeight - (topBar?.getBoundingClientRect().height || 52));
-    canvas.width = window.innerWidth;
-    canvas.height = availableHeight;
+    const { clientWidth, clientHeight } = canvas.parentElement;
+    canvas.width = Math.max(1, clientWidth);
+    canvas.height = Math.max(1, clientHeight);
 }
 let lastFrameTime = 0;
+let phaserTerrain;
 
-function draw(timestamp = 0) {
+function draw(timestamp = 0, elapsed) {
     if (MANAGEMENT_MODE) return;
-    const deltaSeconds = lastFrameTime ? Math.min((timestamp - lastFrameTime) / 1000, 0.05) : 0;
+    const deltaSeconds = Math.min((elapsed ?? (lastFrameTime ? timestamp - lastFrameTime : 0)) / 1000, 0.05);
     lastFrameTime = timestamp;
     updatePlayerMovement(deltaSeconds);
     updateCamera();
@@ -1777,9 +1777,16 @@ function draw(timestamp = 0) {
     ctx.translate(state.camera.x, state.camera.y);
     ctx.scale(state.camera.zoom, state.camera.zoom);
 
-    // Terrain layer
-    for(let y=0; y<GRID_H; y++) {
-        for(let x=0; x<GRID_W; x++) {
+    const hasPhaserGround = phaserTerrain?.draw(state.tiles, state.camera);
+
+    // Imported art and optional atlas frames overlay the visible Phaser ground.
+    const tilePixels = TILE_SIZE * state.camera.zoom;
+    const left = Math.max(0, Math.floor(-state.camera.x / tilePixels));
+    const top = Math.max(0, Math.floor(-state.camera.y / tilePixels));
+    const right = Math.min(GRID_W, Math.ceil((canvas.width - state.camera.x) / tilePixels));
+    const bottom = Math.min(GRID_H, Math.ceil((canvas.height - state.camera.y) / tilePixels));
+    for(let y=top; y<bottom; y++) {
+        for(let x=left; x<right; x++) {
             const t = state.tiles[y][x];
             const px = x * TILE_SIZE;
             const py = y * TILE_SIZE;
@@ -1791,6 +1798,7 @@ function draw(timestamp = 0) {
                 : t.terrain === 'sand' ? 'terrain.sand' : 'terrain.water';
             if (customBase) ctx.drawImage(customBase, px, py, TILE_SIZE, TILE_SIZE);
             else drawAsset(terrainKey, px, py, TILE_SIZE, TILE_SIZE, () => {
+                if (hasPhaserGround) return;
                 ctx.fillStyle = t.terrain === 'grass' ? PALETTE.grass[(x+y)%3] :
                     t.terrain === 'sand' ? '#d6c18e' : PALETTE.water;
                 ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
@@ -2219,7 +2227,7 @@ function draw(timestamp = 0) {
     }
 
     ctx.restore();
-    requestAnimationFrame(draw);
+    if (!phaserTerrain) requestAnimationFrame(draw);
 }
 
 // --- UI & Controls ---
@@ -3015,10 +3023,18 @@ window.onload = () => {
     document.getElementById('day-length').addEventListener('input', event => {
         setDayLengthMinutes(Number(event.target.value));
     });
-    resizeCanvas();
-    window.addEventListener('resize', resizeCanvas);
+    if (!MANAGEMENT_MODE) {
+        resizeCanvas();
+        new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+    }
     init();
-    draw();
+    if (!MANAGEMENT_MODE) {
+        const host = document.getElementById('phaser-terrain');
+        phaserTerrain = window.CaravanPhaser?.createTerrain(
+            host, canvas, TILE_SIZE, [...PALETTE.grass, '#d6c18e', PALETTE.water], draw
+        );
+        if (!phaserTerrain) draw();
+    }
     if (MANAGEMENT_MODE) window.dispatchEvent(new Event('caravan:ready'));
     setInterval(() => update(1), 100);
 };

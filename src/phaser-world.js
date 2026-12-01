@@ -1,0 +1,121 @@
+(() => {
+    'use strict';
+
+    function createEngine(host, surface, scene, transparent) {
+        const Phaser = window.Phaser;
+        if (!Phaser) return null;
+        try {
+            return new Phaser.Game({
+                type: Phaser.AUTO,
+                parent: host,
+                width: surface.width,
+                height: surface.height,
+                backgroundColor: '#4a5d33',
+                transparent,
+                pixelArt: true,
+                banner: false,
+                audio: { noAudio: true },
+                input: { keyboard: false, mouse: false, touch: false, gamepad: false },
+                scene
+            });
+        } catch (error) {
+            console.warn('Phaser could not start. Using the existing park renderer.', error);
+            return null;
+        }
+    }
+
+    function createTerrain(host, surface, tileSize, colors, frame) {
+        let layer, camera;
+        const engine = createEngine(host, surface, {
+            update(time, delta) { frame(time, delta); }
+        }, false);
+        if (!engine) return null;
+        return {
+            draw(tiles, view) {
+                const scene = engine.scene.getScenes(true)[0];
+                if (!scene) return false;
+                if (!layer) {
+                    const atlas = document.createElement('canvas');
+                    atlas.width = tileSize * colors.length;
+                    atlas.height = tileSize;
+                    const pixels = atlas.getContext('2d');
+                    colors.forEach((color, index) => {
+                        pixels.fillStyle = color;
+                        pixels.fillRect(index * tileSize, 0, tileSize, tileSize);
+                    });
+                    scene.textures.addCanvas('farm-ground', atlas);
+                    const map = scene.make.tilemap({
+                        data: tiles.map((row, y) => row.map((tile, x) => terrainIndex(tile, x, y))),
+                        tileWidth: tileSize,
+                        tileHeight: tileSize
+                    });
+                    const tileset = map.addTilesetImage('farm-ground');
+                    layer = map.createLayer(0, tileset);
+                    camera = scene.cameras.main.setOrigin(0);
+                }
+                // Park edits can mutate the existing tile objects in place.
+                for (let y = 0; y < tiles.length; y++) {
+                    const row = tiles[y];
+                    for (let x = 0; x < row.length; x++) {
+                        const tile = layer.getTileAt(x, y);
+                        const index = terrainIndex(row[x], x, y);
+                        if (tile.index !== index) tile.index = index;
+                    }
+                }
+                if (engine.scale.width !== surface.width || engine.scale.height !== surface.height) {
+                    engine.scale.resize(surface.width, surface.height);
+                }
+                camera.setZoom(view.zoom).setScroll(-view.x / view.zoom, -view.y / view.zoom);
+                return true;
+            }
+        };
+    }
+
+    function terrainIndex(tile, x, y) {
+        if (tile.terrain === 'sand') return 3;
+        if (tile.terrain === 'water') return 4;
+        return (x + y) % 3;
+    }
+
+    function createWalker(svg, frame) {
+        const host = document.createElement('div');
+        host.className = 'phaser-walker';
+        host.setAttribute('aria-hidden', 'true');
+        host.style.cssText = 'position:absolute;inset:0;pointer-events:none';
+        svg.after(host);
+        let avatar, texture, avatarKey;
+        const engine = createEngine(host, { width: 1, height: 1 }, {
+            create() {
+                texture = this.textures.createCanvas('park-walker', 32, 40);
+                avatar = this.add.image(0, 0, texture.key).setOrigin(0.5, 23 / 40).setVisible(false);
+            },
+            update(time, delta) { frame(time, delta); }
+        }, true);
+        if (!engine) {
+            host.remove();
+            return null;
+        }
+        return {
+            draw(player, appearance, view, width, height, project) {
+                if (!avatar) return false;
+                const w = Math.max(1, Math.round(width));
+                const h = Math.max(1, Math.round(height));
+                if (engine.scale.width !== w || engine.scale.height !== h) engine.scale.resize(w, h);
+                const key = JSON.stringify(appearance);
+                if (key !== avatarKey) {
+                    texture.clear();
+                    window.CharacterSystem.drawCharacter(texture.getContext(), appearance, 16, 23, 2);
+                    texture.refresh();
+                    avatarKey = key;
+                }
+                const [x, y] = project(player.x, player.y, view, width, height);
+                avatar.setPosition(x, y).setScale(view.zoom, view.zoom * view.tilt)
+                    .setAngle(view.rotation).setVisible(true);
+                return true;
+            },
+            hide() { avatar?.setVisible(false); }
+        };
+    }
+
+    window.CaravanPhaser = { createTerrain, createWalker };
+})();

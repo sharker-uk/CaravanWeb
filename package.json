@@ -4,8 +4,12 @@
   "version": "0.1.0",
   "description": "Static browser prototype for Caravan Park Tycoon",
   "scripts": {
-    "check:syntax": "node --check src/asset-renderer.js && node --check src/main.js && node --check src/park-designer-import.js && node --check src/character-system.js && node --check src/guest-activities.js && node --check src/park-services.js && node --check src/facility-operations.js && node --check src/static-caravans.js && node --check src/pitch-capabilities.js && node --check src/save-migrations.js && node --check src/village-world.js && node --check src/village-view.js && node --check src/land-expansion.js && node --check src/management-model.js && node --check src/management-bridge.js && node --check src/management-map.js && node --check src/management-shell.js",
+    "check:syntax": "node --check src/asset-renderer.js && node --check src/main.js && node --check src/park-designer-import.js && node --check src/character-system.js && node --check src/guest-activities.js && node --check src/park-services.js && node --check src/facility-operations.js && node --check src/static-caravans.js && node --check src/pitch-capabilities.js && node --check src/save-migrations.js && node --check src/village-world.js && node --check src/village-view.js && node --check src/land-expansion.js && node --check src/management-model.js && node --check src/management-bridge.js && node --check src/management-map.js && node --check src/management-shell.js && node --check src/phaser-world.js",
     "test": "node --test",
-    "build:preview": "node scripts/build-private-preview.mjs"
+    "build:preview": "node scripts/build-private-preview.mjs",
+    "build": "node scripts/build-private-preview.mjs"
+  },
+  "dependencies": {
+    "phaser": "4.2.1"
   }
 }

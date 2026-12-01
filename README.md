@@ -60,3 +60,15 @@ Resale is the original purchase price multiplied by `max(20%, 100% − 0.04% × 
 Schema-11 tier-1 caravans migrate to Basic, 1-bedroom statics; tier-2 caravans migrate to Gold, 2-bedroom statics. If their original purchase price or date is unavailable, migration uses the mapped catalogue price and Day 1 at 00:00, deterministically. Legacy decking with no installation date uses the same Day 1 default and is aged against its full lifespan. Cash, bookings, and pitch references are retained; capability records are rebuilt from normalized state.
 
 Run `npm test` for gameplay rules, static catalogue and delivery, simulation, save-migration, guest activity, economy, and character-system tests. Run `npm run check:syntax` to check the browser modules.
+
+## Phaser branch build
+
+Run `npm ci` and `npm run build`, then serve `dist/` over HTTP. For a Git-connected
+Cloudflare Pages project, use `npm run build` as the build command and `dist`
+as the output directory. The build includes the pinned Phaser library locally
+alongside the existing ParkPad, maps and artwork.
+
+The home page uses Phaser for walk timing and the player sprite. The coastal
+scenery and management overlays still use SVG. The classic walkabout uses a
+Phaser tilemap for base terrain and retains its Canvas 2D overlays for imported
+art, construction, buildings, characters and lighting.

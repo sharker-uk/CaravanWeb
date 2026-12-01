@@ -135,7 +135,10 @@
         </div>
     </div>
 
-    <canvas id="gameCanvas"></canvas>
+    <div class="walkabout-world">
+        <div id="phaser-terrain" aria-hidden="true"></div>
+        <canvas id="gameCanvas"></canvas>
+    </div>
     <div id="interaction-hint">WASD / Arrows: Move · Click ground: Walk · Click object, then E: Interact</div>
 
     <aside id="inspector" class="context-panel" aria-live="polite">
@@ -277,6 +280,8 @@
     <script src="src/simulation.js"></script>
     <script src="src/character-system.js"></script>
     <script src="src/asset-renderer.js"></script>
+    <script src="vendor/phaser.min.js"></script>
+    <script src="src/phaser-world.js"></script>
     <script src="src/main.js"></script>
     <script src="src/park-designer-import.js"></script>
 </body>

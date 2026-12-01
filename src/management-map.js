@@ -80,6 +80,7 @@ root.ManagementArt={tree,building};
             const sea=labels.querySelector('[data-sea]');if(sea){const xy=M.project(1100,360,camera,width,height);sea.setAttribute('x',xy[0]);sea.setAttribute('y',xy[1]);}
             const percent=document.getElementById('zoom-value');if(percent)percent.textContent=Math.round(camera.zoom/baseZoom*100)+'%';
             const north=document.getElementById('mg-north');if(north)north.style.transform=`rotate(${camera.rotation}deg)`;
+            if(phaserWalker&&lastPlayerPosition&&game&&callbacks.isWalking?.())updatePlayer(lastPlayerPosition);
             callbacks.onCamera?.(camera);if(shouldPersist)persist();
         }
         function zoom(factor,x=width/2,y=height/2){const before=M.unproject(x,y,camera,width,height);camera.zoom=Math.max(MIN_OVERVIEW_ZOOM,Math.min(6,camera.zoom*factor));const after=M.unproject(x,y,camera,width,height);camera.x+=before[0]-after[0];camera.y+=before[1]-after[1];cameraChanged();}
@@ -261,13 +262,21 @@ root.ManagementArt={tree,building};
             layer.innerHTML=marks.map(({x,y,surface,valid})=>`<rect x="${x*unit+2}" y="${y*unit+2}" width="${unit-4}" height="${unit-4}" rx="3" fill="${valid?'#ffffff22':'#d43b4166'}" stroke="${surface==='road'?'#fff':'#f5d76e'}" stroke-width="2" stroke-dasharray="4 3"/>`).join('');
             const player=world.querySelector('#living-park-player');if(player)world.append(player);
         }
+        let phaserWalker;
         function updatePlayer(p){
             if(!p)return;
+            const avatar=root.CharacterSystem.normalizeAvatar(game.playerAvatar);
+            if(callbacks.isWalking?.()&&phaserWalker?.draw(p,avatar,camera,width,height,
+                (x,y,view,w,h)=>M.project(x*unit,y*unit,view,w,h))){
+                world.querySelector('#living-park-player')?.remove();
+                lastPlayerPosition={x:p.x,y:p.y};
+                return;
+            }
+            phaserWalker?.hide();
             // Use the same avatar renderer as the walking game, rather than a
             // second SVG sprite design that changes the player's appearance.
             let marker=world.querySelector('#living-park-player');
             if(!marker){world.insertAdjacentHTML('beforeend','<g id="living-park-player" pointer-events="none"></g>');marker=world.querySelector('#living-park-player');lastSpriteFrame='';}
-            const avatar=root.CharacterSystem.normalizeAvatar(game.playerAvatar);
             const avatarKey=JSON.stringify(avatar);
             if(lastSpriteFrame!==avatarKey){
                 const canvas=document.createElement('canvas');
@@ -324,7 +333,8 @@ root.ManagementArt={tree,building};
         labels.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.dataset.place){e.preventDefault();e.stopPropagation();callbacks.onSelect(e.target.dataset.place);}});
         new ResizeObserver(()=>{dimensions();cameraChanged();}).observe(svg);
         dimensions();
-        const api={render,updatePlayer,drawSurfaceMarks,fit,zoom,pan,focus,turn:delta=>{camera.rotation=(camera.rotation+delta+360)%360;cameraChanged();},north:()=>{camera.rotation=0;cameraChanged();},togglePlan:()=>{camera.tilt=camera.tilt===1?.8:1;dimensions();cameraChanged();return camera.tilt===1;},getCamera:()=>({...camera}),showRoute:r=>{route=r;cameraChanged();},canWalk:(state,x,y)=>W.canOccupy(state,x,y,villageData,placement,root.GameState.canOccupyPlayer),
+        if(callbacks.onWalkFrame)phaserWalker=root.CaravanPhaser?.createWalker(svg,callbacks.onWalkFrame);
+        const api={usesPhaserClock:Boolean(phaserWalker),render,updatePlayer,drawSurfaceMarks,fit,zoom,pan,focus,turn:delta=>{camera.rotation=(camera.rotation+delta+360)%360;cameraChanged();},north:()=>{camera.rotation=0;cameraChanged();},togglePlan:()=>{camera.tilt=camera.tilt===1?.8:1;dimensions();cameraChanged();return camera.tilt===1;},getCamera:()=>({...camera}),showRoute:r=>{route=r;cameraChanged();},canWalk:(state,x,y)=>W.canOccupy(state,x,y,villageData,placement,root.GameState.canOccupyPlayer),
             followPlayer:(p,dt)=>{const framing=root.CaravanWorldCamera,target=framing.target(p,{width,height});
                 const distance=Math.hypot(camera.x-target.x,camera.y-target.y);
                 const next=dt===undefined||distance<.1?target:framing.smooth(camera,target,dt);
