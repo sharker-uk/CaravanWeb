@@ -165,6 +165,11 @@
             setScenery,
             draw(player, appearance, view, width, height, project, unit) {
                 if (!avatar) return false;
+                // Keep the avatar with SVG scenery until all tree textures are available.
+                for (const entry of scenery.values()) {
+                    const image = images.get(entry.url);
+                    if (entry.tree && (!image.complete || !image.naturalWidth)) return false;
+                }
                 const w = Math.max(1, Math.round(width));
                 const h = Math.max(1, Math.round(height));
                 if (engine.scale.width !== w || engine.scale.height !== h) engine.scale.resize(w, h);

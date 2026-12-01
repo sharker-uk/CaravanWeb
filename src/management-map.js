@@ -339,12 +339,16 @@ root.ManagementArt={tree,building};
             const player=world.querySelector('#living-park-player');if(player)world.append(player);
         }
         let phaserWalker;
+        const fallbackCanopies=document.createElementNS(svg.namespaceURI,'g');
+        fallbackCanopies.setAttribute('pointer-events','none');
+        let fallbackTrees=[];
         function updatePlayer(p){
             if(!p)return;
             const avatar=root.CharacterSystem.normalizeAvatar(game.playerAvatar);
             if(callbacks.isWalking?.()&&phaserWalker?.draw(p,avatar,camera,width,height,
                 M.project,unit)){
                 world.querySelector('#living-park-player')?.remove();
+                fallbackCanopies.remove();
                 lastPlayerPosition={x:p.x,y:p.y};
                 return;
             }
@@ -370,6 +374,16 @@ root.ManagementArt={tree,building};
                 }
             }
             marker.setAttribute('transform',`translate(${p.x*unit} ${p.y*unit})`);
+            if(callbacks.isWalking?.()){
+                const [playerX,playerY]=M.project(p.x*unit,p.y*unit,camera,width,height);
+                const overlapping=fallbackTrees.filter(({x,y,w,h})=>{
+                    const [treeX,treeY]=M.project(x+w/2,y+h,camera,width,height);
+                    const reach=Math.hypot(w,h)*camera.zoom;
+                    return treeY>=playerY&&treeY-playerY<=reach&&Math.abs(treeX-playerX)<=reach;
+                });
+                fallbackCanopies.replaceChildren(...overlapping.map(({node})=>node.cloneNode(false)));
+                world.append(fallbackCanopies);
+            }else fallbackCanopies.remove();
             lastPlayerPosition={x:p.x,y:p.y};
         }
         function render(nextGame,nextPlaces,options={}){
@@ -387,7 +401,11 @@ root.ManagementArt={tree,building};
                 const {background,foreground}=worldMarkup();
                 if(background!==backgroundMarkup){terrainBackground.innerHTML=background;backgroundMarkup=background;}
                 scene.innerHTML=foreground;
-                phaserWalker?.setScenery(scene.querySelectorAll('[data-walk-scenery]'));
+                const scenery=scene.querySelectorAll('[data-walk-scenery]');
+                phaserWalker?.setScenery(scenery);
+                fallbackTrees=Array.from(scenery).filter(node=>node.getAttribute('data-walk-scenery')==='tree')
+                    .map(node=>({node,x:Number(node.getAttribute('x')),y:Number(node.getAttribute('y')),
+                        w:Number(node.getAttribute('width')),h:Number(node.getAttribute('height'))}));
                 worldKey=key;
             }
             drawSurfaceMarks(callbacks.getSurfaceMarks?.()||[]);

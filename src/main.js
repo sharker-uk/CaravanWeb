@@ -481,8 +481,10 @@ function generateNewMap() {
                 !['for_sale','land_plot','beach_gate'].includes(item.type) && x >= item.x && x < item.x + item.w && y >= item.y && y < item.y + item.h
             );
             if (terrain === 'grass' && !road && !path && !safeStart && !landmark) {
-                if (roll < (overgrownCore ? 29 : 15)) nature = 'tree';
-                else if (roll < (overgrownCore ? 42 : 26)) nature = 'debris';
+                const treeLimit = overgrownCore ? 13 : 7;
+                const debrisLimit = overgrownCore ? 24 : 15;
+                if (roll < treeLimit) nature = 'tree';
+                else if (roll < debrisLimit) nature = 'debris';
             }
             state.tiles[y][x] = {
                 terrain,

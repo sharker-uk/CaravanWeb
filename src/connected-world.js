@@ -4,7 +4,7 @@
     const farm = {west: 8, north: 0, east: 60, south: 40};
     const gate = {x: farm.west, y: 25, minY: 24, maxY: 26};
     const radius = 0.18;
-    const treeTrunk = {x: .5, y: .75, radius: .17};
+    const treeTrunk = {x: .5, y: .75, radius: .1};
 
     function clearsTrunk(x,y,tx,ty){
         return Math.hypot(x-tx-treeTrunk.x,y-ty-treeTrunk.y)>=radius+treeTrunk.radius;
