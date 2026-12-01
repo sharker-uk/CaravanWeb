@@ -84,7 +84,7 @@
         host.setAttribute('aria-hidden', 'true');
         host.style.cssText = 'position:absolute;inset:0;pointer-events:none';
         svg.after(host);
-        let avatar, texture, avatarKey, walkerScene;
+        let avatar, texture, avatarKey, walkerScene, foreground;
         const images = new Map();
         const scenery = new Map();
 
@@ -119,7 +119,7 @@
             }
         }
 
-        function drawScenery(view, width, height, project) {
+        function drawScenery(view, width, height, project, playerDepth) {
             for (const entry of scenery.values()) {
                 const { node } = entry;
                 const [x, y] = project(entry.x + entry.width / 2, entry.y + entry.height, view, width, height);
@@ -137,7 +137,11 @@
                     entry.drawHeight = image.naturalHeight * ratio;
                     entry.sprite = walkerScene.add.image(0, 0, entry.url).setOrigin(0.5, 1).setAlpha(entry.alpha);
                 }
-                entry.sprite.setPosition(x, y).setDepth(entry.tree ? y + .001 : y).setAngle(view.rotation)
+                // Canopies in front of the player's feet render in an explicit foreground pass.
+                const inFront = entry.tree && y >= playerDepth;
+                if (inFront && entry.sprite.displayList !== foreground) foreground.add(entry.sprite);
+                if (!inFront && entry.sprite.displayList === foreground) walkerScene.children.add(entry.sprite);
+                entry.sprite.setPosition(x, y).setDepth(y).setAngle(view.rotation)
                     .setDisplaySize(entry.drawWidth * view.zoom, entry.drawHeight * view.zoom * view.tilt)
                     .setVisible(true);
                 if (!node.hasAttribute('visibility')) node.setAttribute('visibility', 'hidden');
@@ -147,6 +151,7 @@
             create() {
                 walkerScene = this;
                 texture = this.textures.createCanvas('park-walker', 32, 40);
+                foreground = this.add.layer().setDepth(Number.MAX_SAFE_INTEGER);
                 // drawCharacter places the soles 16 texture pixels below its draw origin.
                 avatar = this.add.image(0, 0, texture.key).setOrigin(0.5, 39 / 40).setVisible(false);
             },
@@ -170,8 +175,8 @@
                     texture.refresh();
                     avatarKey = key;
                 }
-                drawScenery(view, width, height, project);
                 const [x, y] = project(player.x * unit, player.y * unit, view, width, height);
+                drawScenery(view, width, height, project, y);
                 avatar.setPosition(x, y).setDepth(y).setScale(view.zoom, view.zoom * view.tilt)
                     .setAngle(view.rotation).setVisible(true);
                 return true;
