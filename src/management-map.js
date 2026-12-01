@@ -112,9 +112,18 @@ root.ManagementArt={tree,building};
                 const a=v.nodes[r.a],b=v.nodes[r.b];if(!a||!b)return null;
                 const d=r.control?.length===2?`M${x(a[0])} ${y(a[1])}C${r.control.map(c=>x(c[0])+' '+y(c[1])).join(' ')} ${x(b[0])} ${y(b[1])}`:`M${x(a[0])} ${y(a[1])}L${x(b[0])} ${y(b[1])}`;
                 const w=r.id==='park-lane'?(W.gate.maxY-W.gate.minY)*unit:size(r.width);
-                return {d,w,pavement:r.pavement===undefined?3.5:size(r.pavement)};
+                return {d,w,pavement:r.pavement===undefined?3.5:size(r.pavement),
+                    entrance:['north-road-2','park-lane','church-approach'].includes(r.id),
+                    driveway:r.id==='park-lane'};
             }).filter(Boolean);
-            const roads='<g fill="none" stroke-linejoin="round" stroke-linecap="round">'+roadGeometry.map(({d,w,pavement})=>`<path d="${d}" stroke="url(#art3-paving)" stroke-width="${w+2*pavement}"/>`).join('')+roadGeometry.map(({d,w})=>`<path d="${d}" stroke="url(#art3-tarmac)" stroke-width="${w}"/>`).join('')+roadGeometry.map(({d,w})=>w>12?`<path d="${d}" stroke="#e6e3cb" stroke-width="1" stroke-dasharray="8 10"/>`:'').join('')+'</g>';
+            const entrances=roadGeometry.filter(road=>road.entrance);
+            const roads=`<g fill="none" stroke-linejoin="round">
+                ${entrances.map(({d,w,pavement})=>`<path d="${d}" stroke="#829467" stroke-width="${w+2*pavement+12}"/>`).join('')}
+                ${roadGeometry.map(({d,w,pavement})=>`<path d="${d}" stroke="url(#art3-paving)" stroke-width="${w+2*pavement}" stroke-linecap="round"/>`).join('')}
+                ${entrances.map(({d,w,driveway})=>`<path d="${d}" stroke="${driveway?'#a09372':'#c2b9a3'}" stroke-width="${w+4}"/>`).join('')}
+                ${roadGeometry.map(({d,w,driveway})=>`<path d="${d}" stroke="url(#art3-${driveway?'gravel':'tarmac'})" stroke-width="${w}" stroke-linecap="${driveway?'butt':'round'}"/>`).join('')}
+                ${roadGeometry.filter(({w,driveway})=>w>12&&!driveway).map(({d})=>`<path d="${d}" stroke="#e6e3cb" stroke-width="1" stroke-dasharray="8 10"/>`).join('')}
+            </g>`;
             const reserved=(v.reservedAreas||[]).map(a=>`<rect x="${x(a.x)}" y="${y(a.y)}" width="${x(a.x+a.w)-x(a.x)}" height="${y(a.y+a.h)-y(a.y)}" fill="${a.id==='old-railway'?'#b9ab83':'#c4c68c'}" stroke="#9a936c" stroke-dasharray="5 4"/>`).join('');
             const buildings=v.buildings.map(b=>{
                 const bx=x(b.x),by=y(b.y),w=x(b.x+b.w)-bx,h=y(b.y+b.h)-by;
@@ -230,7 +239,29 @@ root.ManagementArt={tree,building};
             const buildings=places.filter(p=>p.kind!=='pitch'&&p.type!=='land_plot').sort((a,b)=>(a.y+a.h)-(b.y+b.h)).map(p=>`<g opacity="${!visibleIds||visibleIds.has(p.id)?1:.35}">${placeArt(p)}</g>`).join('');
             const jobs=game.constructions.map(j=>{const b=j.footprint;return b?`<rect x="${b.x*unit+1}" y="${b.y*unit+1}" width="${b.w*unit-2}" height="${b.h*unit-2}" fill="#d6ad5c55" stroke="#a88948" stroke-width="2" stroke-dasharray="6 4"/>`:'';}).join('');
             const people=layers.people?game.guests.flatMap(g=>(g.party?.members||[{}]).map((m,i)=>{const pos=g.position||{x:g.pitch.x+1,y:g.pitch.y+1},x=pos.x*unit+(i%3)*5,y=pos.y*unit+Math.floor(i/3)*5;return `<g><ellipse cx="${x+1}" cy="${y+8}" rx="3" ry="1.5" fill="#446a4c44"/><path d="M${x} ${y+2}v6" stroke="${/^#[0-9a-fA-F]{6}$/.test(m.appearance?.top||'')?m.appearance.top:'#7a91a0'}" stroke-width="4"/><circle cx="${x}" cy="${y}" r="2.5" fill="#dcbb96"/></g>`;})).join(''):'';
-            return `${artDefs}${villageData&&W.usesFarmBoundary(game)?villageFringe():'<rect x="-2400" y="-2400" width="4800" height="4800" fill="url(#art3-grass)"/>'}${ground}${farmBoundary()}${externalFieldPreview()}${externalTerrainArtwork()}${W.usesFarmBoundary(game)?'':places.filter(p=>p.type==='land_plot').map(placeArt).join('')}${nature}${lots}${buildings}${utilities}${jobs}${people}<path d="${grid}" fill="none" stroke="#637b4b" stroke-width=".6" opacity=".22"/><g id="mg-build-preview"></g>`;
+            return `${artDefs}${villageData&&W.usesFarmBoundary(game)?villageFringe():'<rect x="-2400" y="-2400" width="4800" height="4800" fill="url(#art3-grass)"/>'}${ground}${farmApproach()}${farmBoundary()}${externalFieldPreview()}${externalTerrainArtwork()}${W.usesFarmBoundary(game)?'':places.filter(p=>p.type==='land_plot').map(placeArt).join('')}${nature}${lots}${buildings}${utilities}${jobs}${people}<path d="${grid}" fill="none" stroke="#637b4b" stroke-width=".6" opacity=".22"/><g id="mg-build-preview"></g>`;
+        }
+        function farmApproach(){
+            if(!W.usesFarmBoundary(game))return '';
+            const {x,y,minY,maxY}=W.gate;
+            const length=7;
+            const cells=[];
+            for(let ty=minY;ty<maxY;ty++){
+                for(let tx=x;tx<x+length;tx++){
+                    const tile=game.tiles[ty]?.[tx];
+                    if(tile?.terrain==='grass'&&!tile.path){
+                        cells.push(`<rect x="${tx*unit}" y="${ty*unit}" width="${unit}" height="${unit}"/>`);
+                    }
+                }
+            }
+            const start=x*unit, middle=y*unit, end=(x+length)*unit;
+            return `<g id="farm-approach" pointer-events="none">
+                <clipPath id="farm-approach-surface">${cells.join('')}</clipPath>
+                <g clip-path="url(#farm-approach-surface)">
+                    <path d="M${start-4} ${middle-18}Q${start+70} ${middle-11} ${end} ${middle-3}Q${start+64} ${middle+13} ${start-4} ${middle+18}Z" fill="url(#art3-gravel)" opacity=".76"/>
+                    <path d="M${start} ${middle-8}q58 1 104 6M${start} ${middle+8}q56-1 98-6" fill="none" stroke="#817658" stroke-width="2" stroke-dasharray="10 5" opacity=".55"/>
+                </g>
+            </g>`;
         }
         function farmBoundary(){
             if(!W.usesFarmBoundary(game))return '';
@@ -238,11 +269,22 @@ root.ManagementArt={tree,building};
             const x=west*unit, top=north*unit, bottom=south*unit;
             const from=W.gate.minY*unit, to=W.gate.maxY*unit;
             const hedge=`M${x} ${top}V${from}M${x} ${to}V${bottom}`;
+            const gateposts=[from-4,to+4].map(y=>`<g transform="translate(${x} ${y})">
+                <ellipse cx="3" cy="4" rx="9" ry="3" fill="#32462d" opacity=".28"/>
+                <rect x="-5" y="-12" width="10" height="15" rx="1" fill="#a18a70" stroke="#695845"/>
+                <path d="M-6 -12l3-4h6l3 4ZM-4 -7h8m-8 5h8" fill="#c6ad8a" stroke="#76634f"/>
+            </g>`).join('');
+            const shrubs=[from-31,from-56,to+32,to+57].map((y,index)=>`<image href="assets/art-staging/nature/shrubs/${index%2?'green':'white'}_bush_overgrown.png" x="${x+6}" y="${y-12}" width="20" height="16"/>`).join('');
             return `<g id="park-boundary" pointer-events="none">
-                <path d="${hedge}" stroke="#56794d" stroke-width="11" stroke-linecap="round"/>
-                <path d="${hedge}" stroke="#83a16b" stroke-width="6" stroke-dasharray="4 7"/>
-                <path d="M${x-9} ${from}h18m-18 ${to-from}h18" stroke="#755c3e" stroke-width="4"/>
-                <text x="${x+15}" y="${from-8}" font-size="12" font-weight="600" fill="#405d3c" paint-order="stroke" stroke="#e8edda" stroke-width="3">FARM GATE</text>
+                <path d="${hedge}" stroke="#465f3b" stroke-width="14" stroke-linecap="round"/>
+                <path d="${hedge}" stroke="#638152" stroke-width="10" stroke-dasharray="7 4"/>
+                <path d="${hedge}" stroke="#92a76b" stroke-width="3" stroke-dasharray="3 9"/>
+                ${shrubs}${gateposts}
+                <g transform="translate(${x+12} ${from-8})">
+                    <path d="M4 -5V6M43 -5V6" stroke="#654e39" stroke-width="2"/>
+                    <rect y="-15" width="47" height="13" rx="1" fill="#e6d6a8" stroke="#746249"/>
+                    <text x="23.5" y="-6" text-anchor="middle" font-size="7" font-weight="700" fill="#4b593b">FARM GATE</text>
+                </g>
                 <path d="M${x} ${top}H${east*unit}V${bottom}H${x}" fill="none" stroke="#829b6d" stroke-width="1.5" stroke-dasharray="4 7"/>
             </g>`;
         }
