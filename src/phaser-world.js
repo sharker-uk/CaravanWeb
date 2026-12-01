@@ -97,7 +97,8 @@
                 const width = Number(node.getAttribute('width'));
                 const height = Number(node.getAttribute('height'));
                 const alpha = Number(node.parentElement.getAttribute('opacity') ?? 1);
-                const key = JSON.stringify([url, x, y, width, height, alpha]);
+                const tree = node.getAttribute('data-walk-scenery') === 'tree';
+                const key = JSON.stringify([url, x, y, width, height, alpha, tree]);
                 current.add(key);
                 const existing = scenery.get(key);
                 if (existing) {
@@ -109,7 +110,7 @@
                     image.src = url;
                     images.set(url, image);
                 }
-                scenery.set(key, { node, url, x, y, width, height, alpha });
+                scenery.set(key, { node, url, x, y, width, height, alpha, tree });
             }
             for (const [key, entry] of scenery) {
                 if (current.has(key)) continue;
@@ -136,7 +137,7 @@
                     entry.drawHeight = image.naturalHeight * ratio;
                     entry.sprite = walkerScene.add.image(0, 0, entry.url).setOrigin(0.5, 1).setAlpha(entry.alpha);
                 }
-                entry.sprite.setPosition(x, y).setDepth(y).setAngle(view.rotation)
+                entry.sprite.setPosition(x, y).setDepth(entry.tree ? y + .001 : y).setAngle(view.rotation)
                     .setDisplaySize(entry.drawWidth * view.zoom, entry.drawHeight * view.zoom * view.tilt)
                     .setVisible(true);
                 if (!node.hasAttribute('visibility')) node.setAttribute('visibility', 'hidden');

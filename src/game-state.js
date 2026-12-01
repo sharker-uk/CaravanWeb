@@ -60,7 +60,7 @@
         return nextState;
     }
 
-    function getTileProperties(state, x, y) {
+    function getTileProperties(state, x, y, allowTreeVerge = false) {
         if (!state || !Array.isArray(state.tiles) || !Array.isArray(state.pitches)) {
             return { walkable: false, buildable: false, occupied: true, interactable: false };
         }
@@ -101,7 +101,7 @@
             !pitch && !hasObject && !landmarkBlocksBuilding && !construction;
 
         return {
-            walkable: (tile.terrain === 'grass' || tile.terrain === 'sand') && !tree &&
+            walkable: (tile.terrain === 'grass' || tile.terrain === 'sand') && (!tree || allowTreeVerge) &&
                 !hasObject && !landmarkBlocksMovement &&
                 (!construction?.blocksMovement ||
                     (state.player && playerOverlapsFootprint(state.player, construction.footprint))),

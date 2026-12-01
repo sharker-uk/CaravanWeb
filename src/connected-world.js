@@ -4,6 +4,11 @@
     const farm = {west: 8, north: 0, east: 60, south: 40};
     const gate = {x: farm.west, y: 25, minY: 24, maxY: 26};
     const radius = 0.18;
+    const treeTrunk = {x: .5, y: .75, radius: .17};
+
+    function clearsTrunk(x,y,tx,ty){
+        return Math.hypot(x-tx-treeTrunk.x,y-ty-treeTrunk.y)>=radius+treeTrunk.radius;
+    }
 
     // One uniform map-unit conversion, anchored at the playable park gate.
     function placeVillage(village) {
@@ -53,14 +58,23 @@
                 const sx=x+dx,sy=y+dy;
                 const tx=Math.floor(sx),ty=Math.floor(sy);
                 const parcel=root.CaravanLandParcels?.inParcel(tx,ty);
-                if(parcel||inFarm(sx,sy))return tileWalkable(state,tx,ty,village,placement);
+                if(parcel){
+                    const terrain=root.CaravanExternalTerrain;
+                    if(terrain?.getTile?.(state,tx,ty)?.nature==='tree')return clearsTrunk(x,y,tx,ty);
+                    return terrain?.canEnter(state,tx,ty)===true;
+                }
+                if(inFarm(sx,sy)){
+                    const isTree=state.tiles?.[ty]?.[tx]?.nature==='tree';
+                    if(isTree&&!clearsTrunk(x,y,tx,ty))return false;
+                    return root.GameState?.getTileProperties(state,tx,ty,isTree)?.walkable===true;
+                }
                 if(!village||!placement)return false;
                 const [vx,vy]=placement.toVillage(sx,sy);
                 return root.CaravanVillageMovement.canWalk(village,vx,vy);
             });
     }
 
-    const api = {farm, gate, placeVillage, inFarm, usesFarmBoundary, tileWalkable, canOccupy};
+    const api = {farm, gate, treeTrunk, placeVillage, inFarm, usesFarmBoundary, tileWalkable, canOccupy};
     root.CaravanConnectedWorld = api;
     if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

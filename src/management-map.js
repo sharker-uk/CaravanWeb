@@ -210,8 +210,8 @@ root.ManagementArt={tree,building};
             const variants=['oak','birch','pine'];
             const index=(root.CaravanNatureAssets?.hash(x,y) ?? Math.abs(x+y))%variants.length;
             const width=unit*3.2,height=unit*4;
-            const trunkX=(x+.5)*unit,trunkY=(y+.75)*unit;
-            return `<image data-walk-scenery href="assets/art-staging/nature/trees/${variants[index]}_overgrown.png" x="${trunkX-width/2}" y="${trunkY-height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`;
+            const trunkX=(x+W.treeTrunk.x)*unit,trunkY=(y+W.treeTrunk.y)*unit;
+            return `<image data-walk-scenery="tree" href="assets/art-staging/nature/trees/${variants[index]}_overgrown.png" x="${trunkX-width/2}" y="${trunkY-height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMax meet" pointer-events="none"/>`;
         }
         function externalTerrainArtwork(){
             if(!game||!W.usesFarmBoundary(game))return '';
