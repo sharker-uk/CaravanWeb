@@ -45,6 +45,7 @@ document.body.insertAdjacentHTML('afterbegin', `<div id="management-app">
     <button type="button" data-game-speed="2" aria-label="Double speed">2×</button>
     <button type="button" data-game-speed="4" aria-label="Quadruple speed">4×</button>
    </div>
+   <div id="mg-pitch-walking" class="pitch-walking-hint" role="status" hidden></div>
    <button type="button" id="walk-clock-sleep" hidden>Sleep until 08:00</button>
   </section>
   <div id="mg-booking-notice" class="booking-notice" hidden>
@@ -64,7 +65,7 @@ document.body.insertAdjacentHTML('afterbegin', `<div id="management-app">
  </section>
 </main>
 <dialog id="mg-welcome"><p class="eyebrow">WELCOME TO CARAVAN WEB</p><h2>Your own little<br>piece of the coast.</h2><p>Build a park from the ground up, or take the keys to an established one. Manage pitches, guests, services and cash from the map.</p><button class="scenario-card" data-start="new"><strong>Start from scratch <span>£1,500</span></strong><small>An overgrown farm, a little savings and a lot of possibility.</small></button><button class="scenario-card" data-start="developed"><strong>Take over a developed park <span>£20,000</span></strong><small>12 pitches, 4 statics and working utilities. A few things need your attention.</small></button><p class="fine-print">Both are playable scenarios using the actual game simulation. Your park saves in this browser. Choosing a new scenario creates a recovery backup of an existing park.</p><button id="mg-welcome-close" class="quiet" hidden>Keep my current park</button></dialog>
-<dialog id="mg-help-dialog"><button class="dialog-close" aria-label="Close help">×</button><p class="eyebrow">THE PARK OFFICE</p><h2>Less walking.<br>More managing.</h2><p>Everything on this map comes from your game. Select a pitch or facility to inspect bookings, connections and maintenance. Open Bookings or Finances for the wider picture.</p><ul><li>Drag to explore, scroll or pinch to zoom. Q / E turns the map.</li><li>Build: choose a tool, then drag a tile area. Fixed-size facilities need a single click. Right-drag always pans.</li><li>Paths take at least two hours, roads four hours and pitches one day. Resume time to finish the work.</li><li>Statics are ordered from Rusty Resales. All four mains hookups must reach an empty hardstanding pitch.</li><li>Use the Park tab to export or import a save, manage staff, or open the classic walkabout view.</li><li>Space pauses time when the map is focused. Escape cancels a tool or closes a panel.</li></ul><button class="primary" id="mg-help-done">Back to the park</button></dialog>
+<dialog id="mg-help-dialog"><button class="dialog-close" aria-label="Close help">×</button><p class="eyebrow">THE PARK OFFICE</p><h2>Less walking.<br>More managing.</h2><p>Everything on this map comes from your game. Select a pitch or facility to inspect bookings, connections and maintenance. Open Bookings or Finances for the wider picture.</p><ul><li>Drag to explore, scroll or pinch to zoom. Q / E turns the map.</li><li>Build: choose a pitch size, then walk to the site. F rotates, R places, and Escape cancels. Facilities are placed on the tablet map.</li><li>Pitch construction time depends on surface and size. Resume time to finish the work.</li><li>Statics are ordered from Rusty Resales. All four mains hookups must reach an empty hardstanding pitch.</li><li>Use the Park tab to export or import a save, manage staff, or open the classic walkabout view.</li><li>Space pauses time when the map is focused. Escape cancels a tool or closes a panel.</li></ul><button class="primary" id="mg-help-done">Back to the park</button></dialog>
 <dialog id="mg-purchase" aria-labelledby="mg-purchase-title"><p class="eyebrow">ROOM TO GROW</p><h2 id="mg-purchase-title">Review purchase</h2><div id="mg-purchase-body"></div><div class="purchase-buttons"><button id="mg-purchase-cancel">Keep looking</button><button id="mg-purchase-confirm" class="primary">Confirm purchase</button></div></dialog>
 <input type="file" accept=".json,application/json" id="mg-import-file" hidden>
 </div>`);
@@ -74,6 +75,7 @@ const money=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',ma
 const title=s=>String(s||'').replaceAll('_',' ').replace(/^\w/,c=>c.toUpperCase());
 const app={view:'map',selected:null,query:'',category:'all',status:'all',savedOnly:false,saved:[],route:false,layers:{labels:true,people:true,utilities:false,grid:false}};
 let api,map,places=[],renderTimer,ready=false,lastDetail='',lastResults='',lastPanel='',lastBuild='';
+let equippedPitch=null,pitchRotated=false,pitchOutlineKey=null,pitchMoving=false;
 let walking=true,interaction=null,lastFrame=0,lastAutosave=0;
 let walker=null, walkerState=null;
 const world=window.CaravanConnectedWorld;
@@ -166,7 +168,7 @@ const canWalk=(state,x,y)=>world.usesFarmBoundary(state)?world.tileWalkable(stat
 function stopWalking(){held.clear();if(api){api.getState().playerPath=[];}}
 function setTablet(open){
  if(!ready)return;
- walking=!open;actionMenuOpen=false;stopWalking();stopSpray();interaction=null;api.tool('select');
+ walking=!open;pitchMoving=false;actionMenuOpen=false;stopWalking();stopSpray();interaction=null;api.tool('select');
  document.body.classList.toggle('tablet-open',open);
  window.dispatchEvent(new CustomEvent('caravan:tablet',{detail:{open}}));
  $('#park-map').setAttribute('aria-label',open
@@ -176,7 +178,7 @@ function setTablet(open){
  if(button){button.textContent=open?'🚶 Resume walking':'📱 Tablet';button.setAttribute('aria-label',open?'Close tablet and return to walking':'Open management tablet');button.setAttribute('aria-pressed',String(open));}
  if(open&&api.getState().walkingInVillage)map.followPlayer(api.getState().player);
  if(!open){map.followPlayer(walkingPosition());document.getElementById('park-map').focus({preventScroll:true});}
- map.invalidate();render(true);refreshMarking();
+ map.invalidate();render(true);refreshMarking();refreshPitchOutline();
 }
 function walkTo(target,approach=false){
  if(!walking)return false;
@@ -200,6 +202,7 @@ function walkingFrame(timestamp, elapsed){
  updateSleepButton(state);
  const player=walkingPosition();
  const input={left:held.has('a')||held.has('arrowleft'),right:held.has('d')||held.has('arrowright'),up:held.has('w')||held.has('arrowup'),down:held.has('s')||held.has('arrowdown')};
+ const previousTile=equippedPitch?LivingParkMovement.tile(player):null;
  const moving=LivingParkMovement.advance(state,dt,input,GameStateApi.getTileProperties,map.canWalk,4,player);
  const inVillage=world.usesFarmBoundary(state)&&!world.inFarm(player.x,player.y)&&!window.CaravanLandParcels.inParcel(player.x,player.y);
  if(inVillage!==Boolean(state.walkingInVillage)){
@@ -208,6 +211,11 @@ function walkingFrame(timestamp, elapsed){
  }
  if(spraying&&['road','path'].includes(surfaceTool)){const p=LivingParkMovement.tile(player);if(!lastMark||p.x!==lastMark.x||p.y!==lastMark.y)sprayAtPlayer();}
  map.updatePlayer(player);
+ if(equippedPitch&&(moving!==pitchMoving||
+    (moving&&(Math.floor(player.x)!==previousTile.x||Math.floor(player.y)!==previousTile.y)))){
+  pitchMoving=moving;
+  refreshPitchOutline();
+ }
  if(moving&&!inVillage&&(world.inFarm(player.x,player.y)||window.CaravanLandParcels.inParcel(player.x,player.y))){
   Object.assign(state.player,player);
   if(timestamp-lastAutosave>5000){api.save();lastAutosave=timestamp;}
@@ -238,7 +246,31 @@ function select(id,recenter=true){
     $('#sidebar').classList.remove('mobile-open');$('#mobile-list').setAttribute('aria-expanded','false');render(true);
 }
 function setView(view){app.view=view;app.route=false;if(view==='land'){resetFilters();app.selected=places.find(p=>p.kind==='land')?.id||null;}if(view!=='build')api.tool('select');const open=view==='build'&&innerWidth<=700;$('#sidebar').classList.toggle('mobile-open',open);$('#mobile-list').setAttribute('aria-expanded',String(open));render(true);}
-function setTool(tool){const actual=api.tool(tool);if(actual!==tool)return;app.view='build';app.route=false;$('#sidebar').classList.remove('mobile-open');$('#mobile-list').setAttribute('aria-expanded','false');if(tool.startsWith('utility_')){app.layers.utilities=true;$('#mg-utilities').checked=true;}render(true);}
+function pitchAtPlayer(){
+ const preset=GameRulesApi.pitchPreset(equippedPitch,pitchRotated);
+ const {x,y}=LivingParkMovement.tile(walkingPosition());
+ return {...preset,x:x-Math.floor(preset.w/2),y:y-Math.floor(preset.h/2)};
+}
+function refreshPitchOutline(checkNow=false){
+ const pitch=walking&&equippedPitch?pitchAtPlayer():null;
+ const shouldCheck=Boolean(pitch)&&(!pitchMoving||checkNow);
+ const issue=shouldCheck?pitchPlacementIssue(pitch,pitch.cost):'';
+ const valid=shouldCheck?!issue:null;
+ const key=JSON.stringify([pitch,valid,issue]);
+ if(key===pitchOutlineKey)return;
+ pitchOutlineKey=key;
+ map.showPitchOutline(pitch,valid);
+ const hint=$('#mg-pitch-walking');
+ hint.hidden=!pitch;
+ if(pitch)hint.textContent=`${pitch.name} · ${pitch.w} × ${pitch.h} · F rotate · R place · Esc cancel${issue?' · '+issue:''}`;
+}
+function setTool(tool){
+ if(GameRulesApi.pitchPreset(tool)){
+  equippedPitch=tool;pitchRotated=false;surfaceTool='';
+  setTablet(false);
+  return;
+ }
+ const actual=api.tool(tool);if(actual!==tool)return;app.view='build';app.route=false;$('#sidebar').classList.remove('mobile-open');$('#mobile-list').setAttribute('aria-expanded','false');if(tool.startsWith('utility_')){app.layers.utilities=true;$('#mg-utilities').checked=true;}render(true);}
 function renderResults(){
     const list=filtered();setText('mg-count',`${list.length} ${list.length===1?'place':'places'} in your park`);setText('mg-saved-count',app.saved.length);
     $('#mg-reset-filters').hidden=!app.query&&app.category==='all'&&app.status==='all'&&!app.savedOnly;
@@ -313,7 +345,7 @@ $('#mg-purchase').addEventListener('close',()=>{purchaseId=null;});
 $('#mg-purchase-confirm').addEventListener('click',()=>{if(!purchaseId)return;$('#mg-purchase-confirm').disabled=true;const result=api.purchaseLand(purchaseId);if(result.ok){$('#mg-purchase').close();map.invalidate();}else $('#mg-purchase-body').textContent=result.reasons.join(' ');render(true);});
 function toolButton(tool,label,meta,disabled=false){return `<button class="build-tool" data-tool="${tool}" aria-pressed="${api.getState().activeTool===tool}" ${disabled?'disabled':''}><strong>${label}</strong><small>${meta}</small><span aria-hidden="true">+</span></button>`;}
 function renderBuild(state){
-    const html=`<div class="build-intro"><p>Choose a tool, then lay it out on the map. The game checks space, funds and connections before starting work.</p><button id="mg-stop-build" class="text-button">Return to selecting</button></div><h3>Ground & pitches</h3><p>Roads and paths are marked physically in walking mode.</p>${toolButton('pitch_grass','Grass pitch','£100 each · Draw at least 4 × 6 tiles')}${toolButton('pitch_gravel','Hardstanding','£250 each · Draw at least 4 × 8 tiles',!state.tools.shovel)}<h3>Facilities</h3>${Object.entries(api.facilityDefinitions).map(([type,f])=>toolButton('build_'+type,M.names[type],`${money(f.cost)} · ${f.w} × ${f.h} tiles · Click to place`)).join('')}${toolButton('build_tree','Plant a tree','£30 · Click clear ground')}`;
+    const html=`<div class="build-intro"><p>Choose a tool, then lay it out on the map. The game checks space, funds and connections before starting work.</p><button id="mg-stop-build" class="text-button">Return to selecting</button></div><h3>Ground & pitches</h3><p>Roads and paths are marked physically in walking mode.</p>${Object.entries(GameRulesApi.PITCH_PRESETS).map(([tool,pitch])=>toolButton(tool,pitch.name,`${money(pitch.cost)} · ${pitch.w} × ${pitch.h} tiles · ${pitch.hours} game hours`,pitch.type==='gravel'&&!state.tools.shovel)).join('')}<h3>Facilities</h3>${Object.entries(api.facilityDefinitions).map(([type,f])=>toolButton('build_'+type,M.names[type],`${money(f.cost)} · ${f.w} × ${f.h} tiles · Click to place`)).join('')}${toolButton('build_tree','Plant a tree','£30 · Click clear ground')}`;
     if(html!==lastBuild){replaceKeepingFocus($('#build-list'),html);lastBuild=html;}
 }
 function renderUtilities(state){
@@ -388,7 +420,7 @@ function render(force=false){
     replaceKeepingFocus($('#mg-priorities'),priorities?`<p class="eyebrow">${alerts.length} THING${alerts.length===1?'':'S'} TO WATCH</p>${priorities}`:'');$('#mg-priorities').hidden=Boolean(app.selected)||app.view!=='map'||!alerts.length;
     const now=Construction.getGameTimeMinutes(state),queue=state.constructions.slice(0,3).map(j=>`<div><span class="queue-dot"></span><span>${esc(title(j.type||j.surface||j.utility||j.kind))} <small>${Math.max(0,Math.ceil(j.completesAt-now))} game min left</small></span></div>`).join('');replaceKeepingFocus($('#mg-queue'),queue?'<p class="eyebrow">WORK IN PROGRESS</p>'+queue:'');$('#mg-queue').hidden=!queue||!['map','build','land'].includes(app.view);
     renderDetail(state);renderPanel(state);
-    const tool=state.activeTool||'select';$('#mg-build-hint').hidden=tool==='select';if(tool!=='select'&&!$('#mg-build-hint').dataset.preview)$('#mg-build-hint').innerHTML=`<strong>${esc(title(tool.replace('build_','')))}</strong><span>${tool.startsWith('place_accessory_')?'Click an eligible pitch tile to place your purchase.':'Draw on the map to place. Right-drag pans. Escape cancels.'}</span><button id="mg-cancel-tool">Cancel</button>`;
+    const tool=state.activeTool||'select';$('#mg-build-hint').hidden=tool==='select';if(tool!=='select'&&!$('#mg-build-hint').dataset.preview)$('#mg-build-hint').innerHTML=`<strong>${esc(title(tool.replace('build_','')))}</strong><span>${tool.startsWith('place_accessory_')?'Click an eligible pitch tile to place your purchase.':GameRulesApi.pitchPreset(tool)?'Click to place. T or F rotates. Escape cancels.':'Draw on the map to place. Right-drag pans. Escape cancels.'}</span><button id="mg-cancel-tool">Cancel</button>`;
     const route=app.route?M.getRoute(state,current()):null;$('#mg-route-info').hidden=!app.route;
     if(app.route)$('#mg-route-info').innerHTML=route?`<strong>Park office → ${esc(current().name)}</strong><small>${route.tiles} path tiles · Game grid, not real-world distance</small>`:'<strong>No connected path to this entrance</strong><small>Routes follow roads and paths. Add a link to reach this location.</small>';
     map.render(state,places,{selected:app.selected,visibleIds:new Set(filtered().map(p=>p.id)),route,tool:walking?'select':tool,layers:app.layers,walking});
@@ -431,7 +463,7 @@ $('#management-app').addEventListener('click',e=>{
     const tool=e.target.closest('[data-tool]');if(tool){setTool(tool.dataset.tool);return;}
     const speed=e.target.closest('[data-game-speed]');if(speed){api.speed(speed.dataset.gameSpeed);render(true);return;}
     const category=e.target.closest('[data-category]');if(category){app.category=category.dataset.category;render(true);return;}
-    const start=e.target.closest('[data-start]');if(start){const result=api.begin(start.dataset.start);if(result.ok){app.selected=null;app.route=false;app.view='map';resetFilters();$('#mg-welcome').close();stopWalking();walkerState=null;setTablet(false);map.invalidate();render(true);frameStartingPlayer();}return;}
+    const start=e.target.closest('[data-start]');if(start){const result=api.begin(start.dataset.start);if(result.ok){equippedPitch=null;app.selected=null;app.route=false;app.view='map';resetFilters();$('#mg-welcome').close();stopWalking();walkerState=null;setTablet(false);map.invalidate();render(true);frameStartingPlayer();}return;}
     if(e.target.closest('[data-reset]')){resetFilters();return;}
     if(e.target.closest('.detail-close')){select(null,false);return;}
     if(e.target.closest('[data-open-settings]')){setView('settings');return;}
@@ -453,7 +485,7 @@ $('#mg-panel').addEventListener('submit', event=>{
     if(handleBookingResponse(event))render(true);
 });
 $('#mg-panel').addEventListener('change',e=>{if(e.target.id==='mg-day-length'){api.dayLength(e.target.value);render(true);}});
-$('#mg-import-file').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>5*1024*1024)throw new Error('Choose a game save under 5 MB.');const result=api.importSave(await file.text());if(result.ok){stopWalking();interaction=null;app.selected=null;app.route=false;map.invalidate();resetFilters();if(walking)map.followPlayer(walkingPosition());}}catch(error){announce(error.message);}finally{e.target.value='';render(true);}});
+$('#mg-import-file').addEventListener('change',async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>5*1024*1024)throw new Error('Choose a game save under 5 MB.');const result=api.importSave(await file.text());if(result.ok){equippedPitch=null;stopWalking();interaction=null;app.selected=null;app.route=false;map.invalidate();resetFilters();if(walking)map.followPlayer(walkingPosition());}}catch(error){announce(error.message);}finally{e.target.value='';render(true);}});
 window.addEventListener('hashchange',()=>{const id=new URLSearchParams(location.hash.slice(1)).get('place');select(id);});
 document.addEventListener('keyup',e=>{held.delete(e.key.toLowerCase());if(e.key.toLowerCase()==='r')stopSpray();});
 window.addEventListener('blur',()=>held.clear());
@@ -466,6 +498,21 @@ document.addEventListener('keydown',e=>{
  }
  if(editing||document.querySelector('dialog[open]')||!$('#vendor-dialog').hidden)return;
  if(walking){
+  if(equippedPitch&&['f','r','escape','e'].includes(key)){
+   e.preventDefault();
+   if(e.repeat)return;
+   if(key==='f')pitchRotated=!pitchRotated;
+   if(key==='escape'||key==='e')equippedPitch=null;
+   if(key==='r'){
+    const {x,y}=pitchAtPlayer();
+    if(api.build(equippedPitch,{x,y},{x,y},pitchRotated).ok){
+     equippedPitch=null;
+     render(true);
+    }
+   }
+   refreshPitchOutline(key==='f'||key==='r');
+   if(key!=='e')return;
+  }
   if(key==='shift'){held.add(key);return;}
   if(key==='e'){e.preventDefault();if(!e.repeat){actionMenuOpen=!actionMenuOpen;stopSpray();stopWalking();refreshMarking();}return;}
   if(key==='escape'&&(actionMenuOpen||surfaceTool)){e.preventDefault();if(actionMenuOpen)actionMenuOpen=false;else surfaceTool='';stopSpray();refreshMarking();return;}
