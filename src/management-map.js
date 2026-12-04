@@ -443,22 +443,22 @@ root.ManagementArt={tree,building};
         new ResizeObserver(()=>{dimensions();cameraChanged();}).observe(svg);
         dimensions();
         if(callbacks.onWalkFrame)phaserWalker=root.CaravanPhaser?.createWalker(svg,callbacks.onWalkFrame);
-        const pitchOutline = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        pitchOutline.setAttribute('pointer-events', 'none');
-        pitchOutline.setAttribute('stroke-width', '2');
-        pitchOutline.setAttribute('stroke-dasharray', '5 4');
-        pitchOutline.setAttribute('visibility', 'hidden');
-        world.append(pitchOutline);
-        function showPitchOutline(pitch, valid) {
-            pitchOutline.setAttribute('visibility', pitch ? 'visible' : 'hidden');
-            if (!pitch) return;
-            for (const [attribute, tiles] of Object.entries({x:pitch.x,y:pitch.y,width:pitch.w,height:pitch.h})) {
-                pitchOutline.setAttribute(attribute, tiles * unit);
+        const buildOutline = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        buildOutline.setAttribute('pointer-events', 'none');
+        buildOutline.setAttribute('stroke-width', '2');
+        buildOutline.setAttribute('stroke-dasharray', '5 4');
+        buildOutline.setAttribute('visibility', 'hidden');
+        world.append(buildOutline);
+        function showBuildOutline(footprint, valid) {
+            buildOutline.setAttribute('visibility', footprint ? 'visible' : 'hidden');
+            if (!footprint) return;
+            for (const [attribute, tiles] of Object.entries({x:footprint.x,y:footprint.y,width:footprint.w,height:footprint.h})) {
+                buildOutline.setAttribute(attribute, tiles * unit);
             }
-            pitchOutline.setAttribute('fill', valid === null ? '#fff8e840' : valid ? '#a9dc8870' : '#dc827870');
-            pitchOutline.setAttribute('stroke', valid === null ? '#6a6554' : valid ? '#416634' : '#972f2a');
+            buildOutline.setAttribute('fill', valid === null ? '#fff8e840' : valid ? '#a9dc8870' : '#dc827870');
+            buildOutline.setAttribute('stroke', valid === null ? '#6a6554' : valid ? '#416634' : '#972f2a');
         }
-        const api={usesPhaserClock:Boolean(phaserWalker),render,showPitchOutline,updatePlayer,drawSurfaceMarks,fit,zoom,pan,focus,turn:delta=>{camera.rotation=(camera.rotation+delta+360)%360;cameraChanged();},north:()=>{camera.rotation=0;cameraChanged();},togglePlan:()=>{camera.tilt=camera.tilt===1?.8:1;dimensions();cameraChanged();return camera.tilt===1;},getCamera:()=>({...camera}),showRoute:r=>{route=r;cameraChanged();},canWalk:(state,x,y)=>W.canOccupy(state,x,y,villageData,placement,root.GameState.canOccupyPlayer),
+        const api={usesPhaserClock:Boolean(phaserWalker),render,showBuildOutline,updatePlayer,drawSurfaceMarks,fit,zoom,pan,focus,turn:delta=>{camera.rotation=(camera.rotation+delta+360)%360;cameraChanged();},north:()=>{camera.rotation=0;cameraChanged();},togglePlan:()=>{camera.tilt=camera.tilt===1?.8:1;dimensions();cameraChanged();return camera.tilt===1;},getCamera:()=>({...camera}),showRoute:r=>{route=r;cameraChanged();},canWalk:(state,x,y)=>W.canOccupy(state,x,y,villageData,placement,root.GameState.canOccupyPlayer),
             followPlayer:(p,dt)=>{const framing=root.CaravanWorldCamera,target=framing.target(p,{width,height});
                 const distance=Math.hypot(camera.x-target.x,camera.y-target.y);
                 const next=dt===undefined||distance<.1?target:framing.smooth(camera,target,dt);

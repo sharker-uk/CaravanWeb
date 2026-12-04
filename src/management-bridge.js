@@ -80,6 +80,12 @@
                 changed();
                 return {ok};
             }
+            const facility = facilityPreset(tool, rotated === true);
+            if (facility) {
+                const ok = placeFacility(end.x, end.y, facility.w, facility.h, facility.type, facility.cost);
+                if (ok) changed();
+                return {ok};
+            }
             const before=JSON.stringify([state.cash,state.wood,state.constructions.length,state.accessoryInventory,state.tiles[end.y][end.x].nature]);
             if(tool==='clear'){
                 const tile=state.tiles[end.y][end.x];

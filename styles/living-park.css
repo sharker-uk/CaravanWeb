@@ -40,7 +40,7 @@ body[data-management="true"]:not(.tablet-open) .walk-clock{
 .phaser-farm-ground canvas{display:block;background:transparent;image-rendering:pixelated}
 .phaser-farm-walking.phaser-farm-ready .phaser-farm-ground{visibility:visible}
 .phaser-farm-walking.phaser-farm-ready .svg-farm-surfaces{display:none}
-.pitch-walking-hint {
+.build-walking-hint {
   max-width: 240px;
   font-size: .8rem;
 }

@@ -54,6 +54,7 @@ function completeConstruction(job) {
         job.pitches.forEach(ensurePitchId);
         state.pitches.push(...job.pitches);
     } else if (job.kind === 'facility') {
+        if (state.player && GameStateApi.playerOverlapsFootprint(state.player, job.facility)) return false;
         state.facilities.push({...FacilityOperations.getFacilityDefaults(job.type), ...job.facility});
     } else if (job.kind === 'tree') {
         state.tiles[job.y][job.x].nature = 'tree';
@@ -1675,15 +1676,30 @@ function plantTree(x, y) {
     startConstruction('tree', {x, y}, {x, y, w: 1, h: 1}, 30, 'Planted park tree');
 }
 
-function placeFacility(x, y, w, h, type, cost) {
-    if (!isFootprintAvailable(x, y, w, h)) {
-        showToast('❌ That space is blocked or out of bounds.');
-        return;
+function facilityPreset(tool, rotated = false) {
+    if (typeof tool !== 'string' || !tool.startsWith('build_')) return null;
+    const type = tool.slice('build_'.length);
+    if (!Object.hasOwn(FACILITY_BUILDINGS, type)) return null;
+    const {w, h, cost} = FACILITY_BUILDINGS[type];
+    return {type, w: rotated ? h : w, h: rotated ? w : h, cost};
+}
+
+function facilityPlacementIssue(facility, cost) {
+    if (!isFootprintAvailable(facility.x, facility.y, facility.w, facility.h)) {
+        return 'That facility area is blocked or out of bounds.';
     }
-    startConstruction('facility', {
-        type,
-        facility: {x, y, w, h, type}
-    }, {x, y, w, h}, cost, `Built ${type} facility`);
+    if (state.cash < cost) return 'There is not enough cash to build this facility.';
+    return '';
+}
+
+function placeFacility(x, y, w, h, type, cost) {
+    const facility = {x, y, w, h, type};
+    const issue = facilityPlacementIssue(facility, cost);
+    if (issue) {
+        showToast(`❌ ${issue}`);
+        return false;
+    }
+    return startConstruction('facility', {type, facility}, {x, y, w, h}, cost, `Built ${type} facility`);
 }
 
 function pitchPlacementIssue(pitch, cost) {
