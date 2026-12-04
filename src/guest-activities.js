@@ -103,6 +103,21 @@
             .sort((a, b) => a.path.length - b.path.length)[0] || null;
     }
 
+    function findCheckInPath(state, guest) {
+        const {pitch, position} = guest;
+        if (!isWalkable(state, Math.floor(position.x), Math.floor(position.y), guest)) return null;
+        const destinations = [];
+        for (let y = pitch.y - 1; y <= pitch.y + pitch.h; y++) {
+            for (let x = pitch.x - 1; x <= pitch.x + pitch.w; x++) {
+                const outsideX = x < pitch.x || x >= pitch.x + pitch.w;
+                const outsideY = y < pitch.y || y >= pitch.y + pitch.h;
+                if ((!outsideX || !outsideY) && isWalkable(state, x, y, guest)) destinations.push({x, y});
+            }
+        }
+        return globalScope.GameRules.findPathToAny(position, destinations,
+            (x, y) => isWalkable(state, x, y, guest));
+    }
+
     function updateBedtime(state, guest) {
         if (!['family', 'couple'].includes(guest.party?.type) ||
             !Number.isFinite(guest.bedtimeHour)) return false;
@@ -199,11 +214,22 @@
                 y: guest.pitch.y + guest.pitch.h / 2
             };
             guest.path ||= [];
-            if (updateBedtime(state, guest)) {
+            const checkingIn = guest.booking?.status === 'arriving';
+            if (!checkingIn && updateBedtime(state, guest)) {
                 if (guest.activity === 'sleeping') continue;
             }
             guest.activityTimer = Math.max(0, (guest.activityTimer || 0) - elapsedSeconds);
-            if (!guest.path.length && guest.activityTimer <= 0) chooseActivity(state, guest);
+            if (checkingIn && !guest.path.length && guest.activityTimer <= 0) {
+                const route = findCheckInPath(state, guest);
+                if (!route) {
+                    guest.activity = 'waiting for a clear route';
+                    guest.activityTimer = 2;
+                    continue;
+                }
+                guest.path = route;
+                guest.activity = 'walking to pitch';
+            }
+            if (!checkingIn && !guest.path.length && guest.activityTimer <= 0) chooseActivity(state, guest);
             let distanceLeft = WALK_SPEED * elapsedSeconds;
             while (distanceLeft > 0 && guest.path.length) {
                 const next = guest.path[0];
@@ -212,7 +238,7 @@
                     guest.path = [];
                     guest.destination = null;
                     guest.activity = 'waiting for a clear route';
-                    guest.activityTimer = 0;
+                    guest.activityTimer = checkingIn ? 2 : 0;
                     break;
                 }
                 const dx = next.x - guest.position.x;
@@ -227,6 +253,11 @@
                     guest.position.y += dy / distance * distanceLeft;
                     distanceLeft = 0;
                 }
+            }
+            if (checkingIn && !guest.path.length && guest.activity === 'walking to pitch') {
+                guest.booking.status = 'checked-in';
+                guest.activity = 'checked in';
+                guest.activityTimer = ACTIVITY_DURATION;
             }
             if (!guest.path.length && guest.destination) {
                 const completed = guest.activity;
@@ -291,6 +322,7 @@
 
     const api = {
         isWalkable,
+        findCheckInPath,
         updateBedtime,
         updateGuestActivities,
         calculateGuestExperience,
