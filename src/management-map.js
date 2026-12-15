@@ -73,7 +73,10 @@ root.ManagementArt={tree,building};
         terrainSlot.setAttribute('aria-hidden','true');
         const terrainHost=document.createElement('div');
         terrainSlot.append(terrainHost);
-        world.append(terrainBackground,terrainSlot,scene);
+        const villageActors=scene.cloneNode(false);
+        villageActors.setAttribute('aria-hidden','true');
+        villageActors.setAttribute('pointer-events','none');
+        world.append(terrainBackground,villageActors,terrainSlot,scene);
         let phaserGround=null,backgroundMarkup='';
         let width=1,height=1,baseZoom=.8,game=null,places=[],selected=null,visibleIds=null,route=null,tool='select',layers={labels:true,people:true,utilities:false,grid:false},worldKey='',pointer=null,moved=false,pinchDistance=null;
         const MIN_OVERVIEW_ZOOM=.025;
@@ -112,6 +115,49 @@ root.ManagementArt={tree,building};
         fetch('data/village-world.json').then(r=>{if(!r.ok)throw Error('Village data unavailable');return r.json();}).then(data=>{
             villageData=data;placement=W.placeVillage(data);worldKey='';if(game)render(game,places,{selected,visibleIds,route,tool,layers});
         }).catch(err=>console.warn('Village scenery could not load:',err));
+        const V=root.VillageWorld;
+        let traffic, pedestrians=[];
+        const actorNodes=new Map();
+        function renderVillageActor(id, pose, art){
+            let actor=actorNodes.get(id);
+            if(!actor){
+                actor=document.createElementNS(svg.namespaceURI,'g');
+                actor.innerHTML=art;
+                actorNodes.set(id,actor);
+                villageActors.append(actor);
+            }
+            actor.setAttribute('transform',`translate(${pose.x} ${pose.y}) rotate(${pose.angle||0})`);
+        }
+        function advanceVillageLife(dt){
+            if(!game||!villageData||!V||!W.usesFarmBoundary(game))return;
+            if(!traffic){
+                traffic=V.createSimulation(villageData);
+                traffic.mode='ambient';
+                pedestrians=V.createPedestrians(villageData);
+                const [x,y]=placement.toScene([0,0]).map(n=>n*unit);
+                villageActors.setAttribute('transform',`translate(${x} ${y}) scale(${placement.toSceneLength(unit)})`);
+                V.advance(traffic,15);
+            }
+            V.advance(traffic,dt);
+            const present=new Set();
+            for(const car of traffic.cars){
+                const id='car-'+car.id;
+                present.add(id);
+                const color=['#a45d50','#527c8b','#cfbc91','#828c84'][car.id%4];
+                renderVillageActor(id,V.position(traffic,car),`<rect x="-${car.length/2}" y="-4" width="${car.length}" height="8" rx="2" fill="${color}" stroke="#36463a" stroke-width=".8"/><rect x="1" y="-2.6" width="3" height="5.2" fill="#bcd0d1"/>`);
+            }
+            for(const person of pedestrians){
+                const id='pedestrian-'+person.id;
+                present.add(id);
+                const color=['#925b53','#536b93','#9b753f'][person.id];
+                renderVillageActor(id,V.pedestrianPosition(person,traffic.time),`<ellipse cy=".5" rx="2.6" ry="1" fill="#26372855"/><path d="M-1.3 -2v2m2.6-2v2" stroke="#41433e" stroke-width="1.3"/><rect x="-2.2" y="-6" width="4.4" height="4.5" rx="1" fill="${color}"/><circle cy="-7" r="1.7" fill="#dfba98"/>`);
+            }
+            for(const [id,actor] of actorNodes){
+                if(present.has(id))continue;
+                actor.remove();
+                actorNodes.delete(id);
+            }
+        }
         function villageFringe(){
             if(!villageData||!W.usesFarmBoundary(game))return '';
             const v=villageData;
@@ -390,6 +436,7 @@ root.ManagementArt={tree,building};
             if(tool!==(options.tool||'select'))buildPreview.replaceChildren();
             game=nextGame;places=nextPlaces;selected=options.selected;visibleIds=options.visibleIds||null;route=options.route||null;tool=options.tool||'select';layers={...layers,...options.layers};
             const key=JSON.stringify([game.tiles,places.map(p=>[p.id,p.status,p.guest?.accommodation,p.van?.modelId,p.entity.decking,p.entity.accessories]),game.constructions,game.externalTerrain,game.land?.ownedPlotIds,game.guests.map(g=>[g.position,g.party?.headcount]),[...visibleIds||[]],layers,tool]);
+            villageActors.setAttribute('visibility',callbacks.isWalking?.()&&W.usesFarmBoundary(game)?'visible':'hidden');
             const usePhaserGround=Boolean(callbacks.isWalking?.()&&W.usesFarmBoundary(game));
             world.classList.toggle('phaser-farm-walking',usePhaserGround);
             if(usePhaserGround&&!phaserGround&&!terrainHost.dataset.started&&root.CaravanPhaser?.createFarmTerrain){
@@ -458,7 +505,7 @@ root.ManagementArt={tree,building};
             buildOutline.setAttribute('fill', valid === null ? '#fff8e840' : valid ? '#a9dc8870' : '#dc827870');
             buildOutline.setAttribute('stroke', valid === null ? '#6a6554' : valid ? '#416634' : '#972f2a');
         }
-        const api={usesPhaserClock:Boolean(phaserWalker),render,showBuildOutline,updatePlayer,drawSurfaceMarks,fit,zoom,pan,focus,turn:delta=>{camera.rotation=(camera.rotation+delta+360)%360;cameraChanged();},north:()=>{camera.rotation=0;cameraChanged();},togglePlan:()=>{camera.tilt=camera.tilt===1?.8:1;dimensions();cameraChanged();return camera.tilt===1;},getCamera:()=>({...camera}),showRoute:r=>{route=r;cameraChanged();},canWalk:(state,x,y)=>W.canOccupy(state,x,y,villageData,placement,root.GameState.canOccupyPlayer),
+        const api={usesPhaserClock:Boolean(phaserWalker),render,showBuildOutline,advanceVillageLife,updatePlayer,drawSurfaceMarks,fit,zoom,pan,focus,turn:delta=>{camera.rotation=(camera.rotation+delta+360)%360;cameraChanged();},north:()=>{camera.rotation=0;cameraChanged();},togglePlan:()=>{camera.tilt=camera.tilt===1?.8:1;dimensions();cameraChanged();return camera.tilt===1;},getCamera:()=>({...camera}),showRoute:r=>{route=r;cameraChanged();},canWalk:(state,x,y)=>W.canOccupy(state,x,y,villageData,placement,root.GameState.canOccupyPlayer),
             followPlayer:(p,dt)=>{const framing=root.CaravanWorldCamera,target=framing.target(p,{width,height});
                 const distance=Math.hypot(camera.x-target.x,camera.y-target.y);
                 const next=dt===undefined||distance<.1?target:framing.smooth(camera,target,dt);

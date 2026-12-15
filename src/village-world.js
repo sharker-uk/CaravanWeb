@@ -16,9 +16,15 @@ function createSimulation(world,summary={pitches:0,occupied:0}){
 function signal(sim,forward){const phase=sim.time%28;return forward?phase<8:phase>=14&&phase<22;}
 function spawn(sim){
  const n=sim.sequence++,routes=[['north','south','Through'],['south','north','Through'],['south','beach','Village'],['beach','north','Village'],['north','parkGate','Guest'],['parkGate','south','Guest'],['west','beach','Service'],['south','parkGate','Guest']];
- const choice=routes[n%routes.length];
+ const ambientRoutes=[['north','southVillage','Through','centre'],['southVillage','north','Through','centre'],
+  ['north','shopsEast','Village','centre'],['shopsEast','north','Village','centre']];
+ const available=sim.mode==='ambient'?ambientRoutes:routes;
+ const choice=available[n%available.length];
  if(choice[2]==='Guest'&&sim.mode==='park'&&!sim.summary.pitches)return;
- const steps=route(sim.world,choice[0],choice[1],sim.bypassWorks?['bypass']:[]);if(!steps?.length)return;
+ const closed=sim.bypassWorks?['bypass']:[];
+ const firstLeg=route(sim.world,choice[0],choice[3]||choice[1],closed);
+ const lastLeg=choice[3]?route(sim.world,choice[3],choice[1],closed):[];
+ const steps=firstLeg&&lastLeg&&firstLeg.concat(lastLeg);if(!steps?.length)return;
  const first=steps[0];if(sim.cars.some(c=>c.route[c.step].road===first.road&&c.route[c.step].forward===first.forward&&c.progress<c.length+12))return;
  const free=steps.reduce((t,p)=>{const r=sim.byId.get(p.road);return t+r.length/r.speed;},0);
  sim.cars.push({id:n,route:steps,step:0,progress:0,kind:choice[2],startedAt:sim.time,freeTime:free,wait:0,speed:0,length:choice[2]==='Guest'?21:choice[2]==='Service'?20:13});
@@ -32,7 +38,7 @@ function advance(sim,seconds){
  if(sim.paused||!Number.isFinite(seconds)||seconds<=0)return sim;
  // Small deterministic steps keep signals and following gaps stable after slow frames.
  for(let left=Math.min(seconds,60);left>1e-9;){const dt=Math.min(.1,left);left-=dt;sim.time+=dt;sim.spawnClock+=dt;
- const flow=sim.mode==='changeover'?.38:Math.max(.7,1.8-Math.min(sim.summary.pitches,60)*.014-Math.min(sim.summary.occupied,40)*.02);
+ const flow=sim.mode==='ambient'?7:sim.mode==='changeover'?.38:Math.max(.7,1.8-Math.min(sim.summary.pitches,60)*.014-Math.min(sim.summary.occupied,40)*.02);
  while(sim.spawnClock>=flow){sim.spawnClock-=flow;if(sim.cars.length<85)spawn(sim);}
  const finished=[];
  for(const car of [...sim.cars].sort((a,b)=>b.progress-a.progress)){
@@ -46,7 +52,53 @@ function advance(sim,seconds){
  }
  return sim;
 }
-function position(sim,car){const step=car.route[car.step],r=sim.byId.get(step.road),a=sim.world.nodes[step.forward?r.a:r.b],b=sim.world.nodes[step.forward?r.b:r.a],t=car.progress/r.length,dx=(b[0]-a[0])/r.length,dy=(b[1]-a[1])/r.length;const lane=r.singleLane?0:4;return {x:a[0]+(b[0]-a[0])*t+dy*lane,y:a[1]+(b[1]-a[1])*t-dx*lane,angle:Math.atan2(dy,dx)*180/Math.PI};}
+function position(sim,car){
+ const step=car.route[car.step],r=sim.byId.get(step.road);
+ const a=sim.world.nodes[r.a],b=sim.world.nodes[r.b];
+ const progress=car.progress/r.length,t=step.forward?progress:1-progress,u=1-t;
+ let x=a[0]*u+b[0]*t,y=a[1]*u+b[1]*t,dx=b[0]-a[0],dy=b[1]-a[1];
+ if(r.control?.length===2){
+  const [c,d]=r.control;
+  x=u*u*u*a[0]+3*u*u*t*c[0]+3*u*t*t*d[0]+t*t*t*b[0];
+  y=u*u*u*a[1]+3*u*u*t*c[1]+3*u*t*t*d[1]+t*t*t*b[1];
+  dx=3*(u*u*(c[0]-a[0])+2*u*t*(d[0]-c[0])+t*t*(b[0]-d[0]));
+  dy=3*(u*u*(c[1]-a[1])+2*u*t*(d[1]-c[1])+t*t*(b[1]-d[1]));
+ }
+ if(!step.forward){dx=-dx;dy=-dy;}
+ const lane=r.singleLane?0:4,length=Math.hypot(dx,dy)||1;
+ return {x:x+dy/length*lane,y:y-dx/length*lane,angle:Math.atan2(dy,dx)*180/Math.PI};
+}
+function createPedestrians(world){
+ const road=world.roads.find(road=>road.id==='shop-road');
+ if(!road)return [];
+ const centreY=world.nodes[road.a][1];
+ const pairs=[['high-0','high-3'],['high-4','high-1'],['high-6','high-9']];
+ return pairs.flatMap(([from,to],id)=>{
+  const start=world.buildings.find(b=>b.id===from),end=world.buildings.find(b=>b.id===to);
+  if(!start||!end)return [];
+  const south=start.y>centreY;
+  const kerb=centreY+(south?1:-1)*(road.width/2+road.pavement/2);
+  const entrance=b=>[b.x+b.w/2,south?b.y-5:b.y+b.h+5];
+  const a=entrance(start),b=entrance(end);
+  return [{id,points:[a,[a[0],kerb],[b[0],kerb],b],speed:11+id*2,offset:37+id*69}];
+ });
+}
+function pedestrianPosition(p,time){
+ const parts=p.points.slice(1).map((end,i)=>distance(p.points[i],end));
+ const total=parts.reduce((sum,length)=>sum+length,0);
+ const pause=p.speed*2;
+ const cycle=(time*p.speed+p.offset)%(2*(total+pause));
+ let remaining=Math.max(0,Math.min(total,cycle<=total+pause?cycle:2*total+pause-cycle));
+ for(let i=0;i<parts.length;i++){
+  if(remaining<=parts[i]){
+   const a=p.points[i],b=p.points[i+1],t=parts[i]?remaining/parts[i]:0;
+   return {x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t};
+  }
+  remaining-=parts[i];
+ }
+ const [x,y]=p.points.at(-1);
+ return {x,y};
+}
 function metrics(sim){const queued=sim.cars.filter(c=>c.speed<2&&c.wait>1).length;return {vehicles:sim.cars.length,queued,completed:sim.completed,meanDelay:sim.completed?Math.round(sim.totalDelay/sim.completed):0,pressure:queued>12?'High':queued>4?'Building':'Low'};}
-const api={graph,route,parkSummary,createSimulation,advance,signal,position,metrics};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.VillageWorld=api;
+const api={graph,route,parkSummary,createSimulation,advance,signal,position,createPedestrians,pedestrianPosition,metrics};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.VillageWorld=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

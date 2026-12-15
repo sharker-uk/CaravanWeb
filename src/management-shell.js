@@ -196,6 +196,7 @@ function walkTo(target,approach=false){
 function walkingFrame(timestamp, elapsed){
  if(!ready){lastFrame=timestamp;return;}
  const dt=Math.min((elapsed??(timestamp-(lastFrame||timestamp)))/1000,.05);lastFrame=timestamp;
+ if(walking)map.advanceVillageLife(dt);
  if(!walking||actionMenuOpen||document.querySelector('dialog[open]')||!$('#vendor-dialog').hidden)return;
  const state=api.getState();
  if(state.sleeping)return;
